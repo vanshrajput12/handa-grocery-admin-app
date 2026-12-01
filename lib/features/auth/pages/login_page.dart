@@ -1,20 +1,51 @@
-
 import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:google_fonts/google_fonts.dart';
 
-import '../../../core/theme/app_colors.dart';
 import '../cubit/auth_cubit.dart';
 import '../cubit/auth_state.dart';
+
+// ---------------------------------------------------------------------------
+// Colors (matches the Handa Grocery green theme)
+// ---------------------------------------------------------------------------
+
+class _C {
+  static const green = Color(0xFF22844F);
+  static const greenDeep = Color(0xFF17623B);
+  static const mint = Color(0xFFE8F5EE);
+  static const page = Color(0xFFF5F7F5);
+  static const ink = Color(0xFF1E2E25);
+  static const inkSoft = Color(0xFF6B7A72);
+  static const border = Color(0xFFE3EAE6);
+  static const orange = Color(0xFFFF9800); // small accents only
+  static const error = Color(0xFFD9483B);
+  static const errorBg = Color(0xFFFDECEA);
+}
 
 const _brandGradient = LinearGradient(
   begin: Alignment.topLeft,
   end: Alignment.bottomRight,
-  colors: [AppColors.amber, AppColors.amber, AppColors.warm],
-  stops: [0.0, 0.72, 1.0],
+  colors: [_C.greenDeep, _C.green],
 );
+
+TextStyle _t(
+    double size,
+    FontWeight weight,
+    Color color, {
+      double? height,
+      double? letterSpacing,
+    }) {
+  return GoogleFonts.poppins(
+    fontSize: size,
+    fontWeight: weight,
+    color: color,
+    height: height,
+    letterSpacing: letterSpacing,
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Slider content (decorative labels only, no business data)
@@ -35,17 +66,12 @@ class _Slide {
     required this.title,
     required this.subtitle,
     required this.chips,
-    this.centerAsset,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
   final List<_ChipSpec> chips;
-
-  /// Optional product photo shown inside the centre badge. If the file does
-  /// not exist, the icon is shown instead.
-  final String? centerAsset;
 }
 
 const _slides = [
@@ -65,7 +91,6 @@ const _slides = [
   ),
   _Slide(
     icon: Icons.inventory_2_rounded,
-    centerAsset: 'assets/images/rice.png',
     title: 'Products and stock',
     subtitle:
     'Add groceries, change prices and keep an eye on low stock without leaving the page.',
@@ -95,53 +120,24 @@ const _slides = [
 // Small animation helpers
 // ---------------------------------------------------------------------------
 
-/// Fades and slides its child up shortly after it first appears.
-class _Reveal extends StatefulWidget {
-  const _Reveal({super.key, required this.child, this.delayMs = 0});
+/// Fades and slides its child up when it first appears. [index] staggers it.
+class _Reveal extends StatelessWidget {
+  const _Reveal({required this.child, this.index = 0});
 
   final Widget child;
-  final int delayMs;
-
-  @override
-  State<_Reveal> createState() => _RevealState();
-}
-
-class _RevealState extends State<_Reveal>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 550),
-  );
-  late final Animation<double> _curve =
-  CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic);
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer(Duration(milliseconds: widget.delayMs), () {
-      if (mounted) _controller.forward();
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    _controller.dispose();
-    super.dispose();
-  }
+  final int index;
 
   @override
   Widget build(BuildContext context) {
-    return FadeTransition(
-      opacity: _curve,
-      child: SlideTransition(
-        position: Tween<Offset>(
-          begin: const Offset(0, 0.15),
-          end: Offset.zero,
-        ).animate(_curve),
-        child: widget.child,
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Duration(milliseconds: 450 + index * 90),
+      curve: Curves.easeOutCubic,
+      builder: (context, t, c) => Opacity(
+        opacity: t,
+        child: Transform.translate(offset: Offset(0, (1 - t) * 16), child: c),
       ),
+      child: child,
     );
   }
 }
@@ -203,6 +199,10 @@ class _LoginPageState extends State<LoginPage> {
     context.read<AuthCubit>().signIn(_emailCtrl.text, _passCtrl.text);
   }
 
+  void _onForgotPassword() {
+    // TODO: connect to your reset-password flow.
+  }
+
   InputDecoration _decoration({
     required String label,
     required IconData icon,
@@ -217,27 +217,23 @@ class _LoginPageState extends State<LoginPage> {
 
     return InputDecoration(
       labelText: label,
-      labelStyle: const TextStyle(color: AppColors.inkSoft),
-      floatingLabelStyle: const TextStyle(
-        color: AppColors.ink,
-        fontWeight: FontWeight.w600,
-      ),
-      prefixIcon: Icon(icon, color: AppColors.inkSoft),
+      labelStyle: _t(14, FontWeight.w400, _C.inkSoft),
+      floatingLabelStyle: _t(13, FontWeight.w600, _C.green),
+      prefixIcon: Icon(icon, color: _C.inkSoft),
       suffixIcon: suffix,
       filled: true,
-      fillColor: AppColors.field,
+      fillColor: Colors.white,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-      border: border(Colors.transparent),
-      enabledBorder: border(Colors.transparent),
-      focusedBorder: border(AppColors.ink, 1.5),
-      errorBorder: border(AppColors.error),
-      focusedErrorBorder: border(AppColors.error, 1.5),
+      border: border(_C.border),
+      enabledBorder: border(_C.border),
+      focusedBorder: border(_C.green, 1.5),
+      errorBorder: border(_C.error),
+      focusedErrorBorder: border(_C.error, 1.5),
+      errorStyle: _t(11.5, FontWeight.w400, _C.error),
     );
   }
 
   Widget _buildForm(BuildContext context, AuthState state) {
-    final text = Theme.of(context).textTheme;
-
     return AutofillGroup(
       child: Form(
         key: _formKey,
@@ -246,45 +242,51 @@ class _LoginPageState extends State<LoginPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _Reveal(
-              key: const ValueKey('title'),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: _C.orange,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            _Reveal(
+              index: 1,
               child: Text(
                 'Welcome back',
-                style: text.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.ink,
-                ),
+                style: _t(28, FontWeight.w700, _C.ink, letterSpacing: -0.5),
               ),
             ),
             const SizedBox(height: 6),
             _Reveal(
-              key: const ValueKey('subtitle'),
-              delayMs: 80,
+              index: 2,
               child: Text(
                 'Sign in to manage orders, products and deliveries.',
-                style: text.bodyMedium?.copyWith(color: AppColors.inkSoft),
+                style: _t(13.5, FontWeight.w400, _C.inkSoft, height: 1.5),
               ),
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 26),
             if (state.errorMessage != null) ...[
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: AppColors.errorBg,
+                  color: _C.errorBg,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(
-                      Icons.error_outline,
-                      size: 20,
-                      color: AppColors.error,
-                    ),
+                    const Icon(Icons.error_outline, size: 20, color: _C.error),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         state.errorMessage!,
-                        style: const TextStyle(color: AppColors.error),
+                        style: _t(13, FontWeight.w400, _C.error),
                       ),
                     ),
                   ],
@@ -293,12 +295,12 @@ class _LoginPageState extends State<LoginPage> {
               const SizedBox(height: 18),
             ],
             _Reveal(
-              key: const ValueKey('email'),
-              delayMs: 160,
+              index: 3,
               child: TextFormField(
                 controller: _emailCtrl,
                 enabled: !state.isSubmitting,
-                cursorColor: AppColors.ink,
+                cursorColor: _C.green,
+                style: _t(15, FontWeight.w500, _C.ink),
                 keyboardType: TextInputType.emailAddress,
                 autofillHints: const [AutofillHints.email],
                 textInputAction: TextInputAction.next,
@@ -316,12 +318,12 @@ class _LoginPageState extends State<LoginPage> {
             ),
             const SizedBox(height: 16),
             _Reveal(
-              key: const ValueKey('password'),
-              delayMs: 240,
+              index: 4,
               child: TextFormField(
                 controller: _passCtrl,
                 enabled: !state.isSubmitting,
-                cursorColor: AppColors.ink,
+                cursorColor: _C.green,
+                style: _t(15, FontWeight.w500, _C.ink),
                 obscureText: _obscure,
                 autofillHints: const [AutofillHints.password],
                 textInputAction: TextInputAction.done,
@@ -335,7 +337,7 @@ class _LoginPageState extends State<LoginPage> {
                       _obscure
                           ? Icons.visibility_outlined
                           : Icons.visibility_off_outlined,
-                      color: AppColors.inkSoft,
+                      color: _C.inkSoft,
                     ),
                     onPressed: () => setState(() => _obscure = !_obscure),
                   ),
@@ -344,63 +346,36 @@ class _LoginPageState extends State<LoginPage> {
                 (v == null || v.isEmpty) ? 'Enter your password' : null,
               ),
             ),
-            const SizedBox(height: 28),
-            _Reveal(
-              key: const ValueKey('button'),
-              delayMs: 320,
-              child: _HoverScale(
-                child: SizedBox(
-                  height: 52,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.ink,
-                      foregroundColor: Colors.white,
-                      disabledBackgroundColor:
-                      AppColors.ink.withValues(alpha: 0.6),
-                      disabledForegroundColor: Colors.white,
-                      minimumSize: const Size.fromHeight(52),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    onPressed: state.isSubmitting ? null : _submit,
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 200),
-                      child: state.isSubmitting
-                          ? const SizedBox(
-                        key: ValueKey('loading'),
-                        height: 22,
-                        width: 22,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.5,
-                          color: AppColors.amber,
-                        ),
-                      )
-                          : const Text(
-                        'Sign in',
-                        key: ValueKey('label'),
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: state.isSubmitting ? null : _onForgotPassword,
+                style: TextButton.styleFrom(
+                  foregroundColor: _C.green,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                ),
+                child: Text(
+                  'Forgot password?',
+                  style: _t(13, FontWeight.w600, _C.green),
                 ),
               ),
             ),
-            const SizedBox(height: 22),
-            const _Reveal(
-              key: ValueKey('footer'),
-              delayMs: 400,
+            const SizedBox(height: 10),
+            _Reveal(
+              index: 5,
+              child: _HoverScale(child: _buildSignInButton(state)),
+            ),
+            const SizedBox(height: 20),
+            _Reveal(
+              index: 6,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.lock_outline, size: 14, color: AppColors.inkSoft),
-                  SizedBox(width: 6),
+                  const Icon(Icons.lock_outline, size: 14, color: _C.inkSoft),
+                  const SizedBox(width: 6),
                   Text(
                     'Authorized store staff only',
-                    style: TextStyle(color: AppColors.inkSoft, fontSize: 13),
+                    style: _t(12.5, FontWeight.w400, _C.inkSoft),
                   ),
                 ],
               ),
@@ -411,19 +386,98 @@ class _LoginPageState extends State<LoginPage> {
     );
   }
 
+  Widget _buildSignInButton(AuthState state) {
+    final busy = state.isSubmitting;
+    return GestureDetector(
+      onTap: busy ? null : _submit,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        height: 52,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: busy
+                ? [
+              _C.green.withValues(alpha: 0.6),
+              _C.greenDeep.withValues(alpha: 0.6),
+            ]
+                : const [_C.green, _C.greenDeep],
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: _C.green.withValues(alpha: 0.30),
+              blurRadius: 18,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Center(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            child: busy
+                ? const SizedBox(
+              key: ValueKey('loading'),
+              height: 22,
+              width: 22,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.5,
+                color: Colors.white,
+              ),
+            )
+                : Row(
+              key: const ValueKey('label'),
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Sign in',
+                  style: _t(16, FontWeight.w600, Colors.white),
+                ),
+                const SizedBox(width: 8),
+                const Icon(
+                  Icons.arrow_forward_rounded,
+                  size: 20,
+                  color: Colors.white,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// White rounded card that holds the form (like the cards in your profile).
+  Widget _formCard(Widget form, {double padding = 28}) {
+    return Container(
+      padding: EdgeInsets.all(padding),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: _C.border.withValues(alpha: 0.6)),
+        boxShadow: [
+          BoxShadow(
+            color: _C.greenDeep.withValues(alpha: 0.10),
+            blurRadius: 30,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: form,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: _C.page,
       body: BlocBuilder<AuthCubit, AuthState>(
         builder: (context, state) {
           return LayoutBuilder(
             builder: (context, constraints) {
               final wide = constraints.maxWidth >= 900;
-              final form = ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
-                child: _buildForm(context, state),
-              );
+              final form = _buildForm(context, state);
 
               if (wide) {
                 return Row(
@@ -435,7 +489,10 @@ class _LoginPageState extends State<LoginPage> {
                       child: Center(
                         child: SingleChildScrollView(
                           padding: const EdgeInsets.all(40),
-                          child: form,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 440),
+                            child: _formCard(form),
+                          ),
                         ),
                       ),
                     ),
@@ -443,14 +500,24 @@ class _LoginPageState extends State<LoginPage> {
                 );
               }
 
+              // Phone: the form card overlaps the green header.
               return SingleChildScrollView(
                 child: Column(
                   children: [
                     const _CompactHeader(),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 32, 24, 40),
-                      child: Center(child: form),
+                    Transform.translate(
+                      offset: const Offset(0, -32),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 440),
+                            child: _formCard(form, padding: 22),
+                          ),
+                        ),
+                      ),
                     ),
+                    const SizedBox(height: 8),
                   ],
                 ),
               );
@@ -477,14 +544,10 @@ class _Logo extends StatelessWidget {
       width: size,
       height: size,
       decoration: const BoxDecoration(
-        color: AppColors.ink,
+        color: Colors.white,
         shape: BoxShape.circle,
       ),
-      child: Icon(
-        Icons.storefront_rounded,
-        size: size * 0.5,
-        color: AppColors.amber,
-      ),
+      child: Icon(Icons.storefront_rounded, size: size * 0.5, color: _C.green),
     );
   }
 }
@@ -523,7 +586,7 @@ class _FloatChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(30),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.10),
+            color: Colors.black.withValues(alpha: 0.14),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
@@ -535,57 +598,15 @@ class _FloatChip extends StatelessWidget {
           Container(
             width: 30,
             height: 30,
-            decoration: const BoxDecoration(
-              color: AppColors.ink,
-              shape: BoxShape.circle,
+            decoration: BoxDecoration(
+              color: _C.mint,
+              borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(icon, size: 16, color: AppColors.amber),
+            child: Icon(icon, size: 16, color: _C.green),
           ),
           const SizedBox(width: 8),
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: AppColors.ink,
-            ),
-          ),
+          Text(label, style: _t(13, FontWeight.w600, _C.ink)),
         ],
-      ),
-    );
-  }
-}
-
-class _CenterBadge extends StatelessWidget {
-  const _CenterBadge({required this.slide});
-
-  final _Slide slide;
-
-  @override
-  Widget build(BuildContext context) {
-    final fallback = Icon(slide.icon, size: 52, color: AppColors.amber);
-    return Container(
-      width: 116,
-      height: 116,
-      decoration: BoxDecoration(
-        color: AppColors.ink,
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.25),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      child: slide.centerAsset == null
-          ? fallback
-          : ClipOval(
-        child: Image.asset(
-          slide.centerAsset!,
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => fallback,
-        ),
       ),
     );
   }
@@ -618,10 +639,45 @@ class _SlideArt extends StatelessWidget {
                   scale: 1 + 0.025 * math.sin(t * 2 * math.pi),
                   child: Stack(
                     alignment: Alignment.center,
+                    clipBehavior: Clip.none,
                     children: [
-                      const _Circle(236, 0.26),
-                      const _Circle(180, 0.42),
-                      _CenterBadge(slide: slide),
+                      const _Circle(236, 0.10),
+                      const _Circle(180, 0.14),
+                      Container(
+                        width: 120,
+                        height: 120,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.20),
+                              blurRadius: 24,
+                              offset: const Offset(0, 10),
+                            ),
+                          ],
+                        ),
+                        child: Icon(slide.icon, size: 54, color: _C.green),
+                      ),
+                      // small orange badge, like the camera badge on a profile
+                      Positioned(
+                        right: 52,
+                        bottom: 54,
+                        child: Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: _C.orange,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 3),
+                          ),
+                          child: const Icon(
+                            Icons.check_rounded,
+                            size: 15,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -643,7 +699,7 @@ class _SlideArt extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
-// Narrow screens: simple header
+// Narrow screens: green header with rounded bottom
 // ---------------------------------------------------------------------------
 
 class _CompactHeader extends StatelessWidget {
@@ -653,45 +709,49 @@ class _CompactHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(24, 48, 24, 36),
+      clipBehavior: Clip.hardEdge,
       decoration: const BoxDecoration(
         gradient: _brandGradient,
         borderRadius: BorderRadius.only(
-          bottomLeft: Radius.circular(32),
-          bottomRight: Radius.circular(32),
+          bottomLeft: Radius.circular(36),
+          bottomRight: Radius.circular(36),
         ),
       ),
-      child: const _Reveal(
-        key: ValueKey('compact'),
-        child: Row(
-          children: [
-            _Logo(size: 56),
-            SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+      child: Stack(
+        children: [
+          const Positioned(top: -70, right: -50, child: _Circle(200, 0.09)),
+          const Positioned(bottom: -60, left: -50, child: _Circle(160, 0.08)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 56, 24, 64),
+            child: _Reveal(
+              child: Row(
                 children: [
-                  Text(
-                    'Handa Grocery',
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.ink,
-                    ),
-                  ),
-                  Text(
-                    'Admin Panel',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.ink,
+                  const _Logo(size: 56),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Handa Grocery',
+                          style: _t(24, FontWeight.w700, Colors.white),
+                        ),
+                        Text(
+                          'Admin Panel',
+                          style: _t(
+                            14,
+                            FontWeight.w500,
+                            Colors.white.withValues(alpha: 0.85),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -738,8 +798,6 @@ class _BrandPanelState extends State<_BrandPanel>
     setState(() => _index = (_index + delta + _slides.length) % _slides.length);
   }
 
-  void _jump(int i) => setState(() => _index = i);
-
   Widget _drifting({
     required double phase,
     required double amp,
@@ -772,7 +830,7 @@ class _BrandPanelState extends State<_BrandPanel>
               builder: (dy) => Positioned(
                 top: -90 + dy,
                 right: -70,
-                child: const _Circle(280, 0.14),
+                child: const _Circle(280, 0.09),
               ),
             ),
             _drifting(
@@ -781,7 +839,7 @@ class _BrandPanelState extends State<_BrandPanel>
               builder: (dy) => Positioned(
                 bottom: -110 + dy,
                 left: -90,
-                child: const _Circle(340, 0.10),
+                child: const _Circle(340, 0.08),
               ),
             ),
             _drifting(
@@ -790,7 +848,7 @@ class _BrandPanelState extends State<_BrandPanel>
               builder: (dy) => Positioned(
                 top: 180 + dy,
                 left: 40,
-                child: const _Circle(60, 0.12),
+                child: const _Circle(60, 0.08),
               ),
             ),
             Padding(
@@ -798,29 +856,24 @@ class _BrandPanelState extends State<_BrandPanel>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const _Reveal(
-                    key: ValueKey('brand'),
+                  _Reveal(
                     child: Row(
                       children: [
-                        _Logo(size: 52),
-                        SizedBox(width: 14),
+                        const _Logo(size: 52),
+                        const SizedBox(width: 14),
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               'Handa Grocery',
-                              style: TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.ink,
-                              ),
+                              style: _t(22, FontWeight.w700, Colors.white),
                             ),
                             Text(
                               'Admin Panel',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.ink,
+                              style: _t(
+                                14,
+                                FontWeight.w500,
+                                Colors.white.withValues(alpha: 0.8),
                               ),
                             ),
                           ],
@@ -877,20 +930,21 @@ class _BrandPanelState extends State<_BrandPanel>
                         children: [
                           Text(
                             slide.title,
-                            style: const TextStyle(
-                              fontSize: 30,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.ink,
+                            style: _t(
+                              30,
+                              FontWeight.w700,
+                              Colors.white,
                               height: 1.15,
                             ),
                           ),
                           const SizedBox(height: 10),
                           Text(
                             slide.subtitle,
-                            style: TextStyle(
-                              fontSize: 16,
-                              height: 1.4,
-                              color: AppColors.ink.withValues(alpha: 0.8),
+                            style: _t(
+                              15,
+                              FontWeight.w400,
+                              Colors.white.withValues(alpha: 0.85),
+                              height: 1.5,
                             ),
                           ),
                         ],
@@ -909,7 +963,7 @@ class _BrandPanelState extends State<_BrandPanel>
                 children: [
                   for (var i = 0; i < _slides.length; i++)
                     GestureDetector(
-                      onTap: () => _jump(i),
+                      onTap: () => setState(() => _index = i),
                       child: MouseRegion(
                         cursor: SystemMouseCursors.click,
                         child: AnimatedContainer(
@@ -920,8 +974,8 @@ class _BrandPanelState extends State<_BrandPanel>
                           height: 8,
                           decoration: BoxDecoration(
                             color: i == _index
-                                ? AppColors.ink
-                                : AppColors.ink.withValues(alpha: 0.3),
+                                ? Colors.white
+                                : Colors.white.withValues(alpha: 0.35),
                             borderRadius: BorderRadius.circular(8),
                           ),
                         ),
@@ -963,11 +1017,11 @@ class _ArrowButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white.withValues(alpha: 0.55),
+      color: Colors.white.withValues(alpha: 0.18),
       shape: const CircleBorder(),
       child: IconButton(
         tooltip: tooltip,
-        icon: Icon(icon, size: 20, color: AppColors.ink),
+        icon: Icon(icon, size: 20, color: Colors.white),
         onPressed: onPressed,
       ),
     );
