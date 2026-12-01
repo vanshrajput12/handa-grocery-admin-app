@@ -6,7 +6,6 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../features/auth/cubit/auth_cubit.dart';
 import '../routing/nav_items.dart';
-// Adjust if app_theme.dart lives somewhere else.
 import '../theme/app_theme.dart';
 
 const double _wideBreakpoint = 900;
