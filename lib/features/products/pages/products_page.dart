@@ -1,9 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../services/product_service.dart';
 
 /// Categories that always show as chips (your existing collections).
 /// Any category saved from the form is also written to `categories/{name}`
@@ -24,6 +26,7 @@ class ProductsPage extends StatefulWidget {
 
 class _ProductsPageState extends State<ProductsPage> {
   final _db = FirebaseFirestore.instance;
+  final _service = ProductService();
 
   late final Stream<List<String>> _categoriesStream;
   String? _selected;
@@ -128,6 +131,43 @@ class _ProductsPageState extends State<ProductsPage> {
     }
   }
 
+  /// Pick a CSV file and import all its products into Firestore.
+  Future<void> _importCsv() async {
+    final file = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: const ['csv'],
+    );
+    if (file == null || !mounted) return;
+
+    final List<int> bytes;
+    try {
+      bytes = await file.readAsBytes();
+    } catch (_) {
+      if (mounted) _toast('Could not read the file', error: true);
+      return;
+    }
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const PopScope(
+        canPop: false,
+        child: Center(child: CircularProgressIndicator()),
+      ),
+    );
+
+    try {
+      final count = await _service.importProductsFromCsv(bytes);
+      if (!mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      _toast('$count products imported');
+    } catch (e) {
+      if (!mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+    }
+  }
+
   void _toast(String msg, {bool error = false}) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -155,7 +195,10 @@ class _ProductsPageState extends State<ProductsPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _Header(onAdd: () => _openForm(categories)),
+              _Header(
+                onAdd: () => _openForm(categories),
+                onImport: _importCsv,
+              ),
               const SizedBox(height: 18),
               SizedBox(
                 height: 40,
@@ -258,7 +301,7 @@ class _ProductsPageState extends State<ProductsPage> {
                 ? 'No products in $_selected yet'
                 : 'No matching products',
             subtitle: all.isEmpty
-                ? 'Tap "Add product" to create the first one.'
+                ? 'Tap "Add product" or import a CSV to add items.'
                 : 'Try a different search.',
             color: AppColors.green,
           );
@@ -310,8 +353,9 @@ class _ProductsPageState extends State<ProductsPage> {
 // ───────────────────────── Header ─────────────────────────
 
 class _Header extends StatelessWidget {
-  const _Header({required this.onAdd});
+  const _Header({required this.onAdd, required this.onImport});
   final VoidCallback onAdd;
+  final VoidCallback onImport;
 
   @override
   Widget build(BuildContext context) {
@@ -354,6 +398,23 @@ class _Header extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
+          Tooltip(
+            message: 'Import CSV',
+            child: Material(
+              color: Colors.white.withValues(alpha: 0.2),
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: onImport,
+                child: const SizedBox(
+                  height: 46,
+                  width: 46,
+                  child: Icon(Icons.upload_file_rounded, color: Colors.white),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
           ElevatedButton.icon(
             onPressed: onAdd,
             icon: const Icon(Icons.add_rounded, size: 20),
@@ -392,9 +453,8 @@ class _ProductCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shownPrice = price.isEmpty
-        ? ''
-        : (price.startsWith('₹') ? price : '₹$price');
+    final shownPrice =
+    price.isEmpty ? '' : (price.startsWith('₹') ? price : '₹$price');
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -785,7 +845,6 @@ class _ProductFormState extends State<_ProductForm> {
                 ),
               ),
               const SizedBox(height: 18),
-
               DropdownButtonFormField<String>(
                 value: _category, // ignore: deprecated_member_use
                 decoration: _dec('Category', icon: Icons.category_outlined),
@@ -822,7 +881,6 @@ class _ProductFormState extends State<_ProductForm> {
                 ),
               ],
               const SizedBox(height: 14),
-
               TextFormField(
                 controller: _name,
                 textCapitalization: TextCapitalization.words,
@@ -833,7 +891,6 @@ class _ProductFormState extends State<_ProductForm> {
                     : null,
               ),
               const SizedBox(height: 14),
-
               TextFormField(
                 controller: _price,
                 keyboardType:
@@ -850,7 +907,6 @@ class _ProductFormState extends State<_ProductForm> {
                 },
               ),
               const SizedBox(height: 14),
-
               TextFormField(
                 controller: _image,
                 keyboardType: TextInputType.url,
@@ -886,7 +942,6 @@ class _ProductFormState extends State<_ProductForm> {
                 Center(child: _Thumb(url: _image.text.trim(), size: 120)),
               ],
               const SizedBox(height: 14),
-
               TextFormField(
                 controller: _desc,
                 maxLines: 4,
@@ -896,13 +951,11 @@ class _ProductFormState extends State<_ProductForm> {
                     hint: 'Short description shown in the customer app'),
               ),
               const SizedBox(height: 22),
-
               Row(
                 children: [
                   Expanded(
                     child: OutlinedButton(
-                      onPressed:
-                      _saving ? null : () => Navigator.pop(context),
+                      onPressed: _saving ? null : () => Navigator.pop(context),
                       child: const Text('Cancel'),
                     ),
                   ),

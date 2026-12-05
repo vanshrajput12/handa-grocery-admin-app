@@ -144,6 +144,28 @@ class ProductsCubit extends Cubit<ProductsState> {
     }
   }
 
+  /// Imports products from the bytes of a CSV file.
+  /// The live streams pick up the new categories and products automatically.
+  Future<void> importCsv(List<int> bytes) async {
+    try {
+      final count = await _service.importProductsFromCsv(bytes);
+      _notice('$count products imported.');
+    } catch (e) {
+      if (e is FirebaseException && e.code == 'permission-denied') {
+        _notice(
+          'You are not allowed to import products. Sign out and sign in '
+              'again, then retry.',
+          isError: true,
+        );
+      } else {
+        _notice(
+          e.toString().replaceFirst('Exception: ', ''),
+          isError: true,
+        );
+      }
+    }
+  }
+
   void _notice(String message, {bool isError = false}) {
     emit(state.copyWith(
       notice: message,
