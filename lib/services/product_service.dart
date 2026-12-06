@@ -1,6 +1,8 @@
 import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:csv/csv.dart';
+
 import '../models/product_model.dart';
 
 class ProductService {
@@ -70,6 +72,10 @@ class ProductService {
   }
 
   // IMPORT PRODUCTS FROM CSV
+  //
+  // Safe to run many times: a product that already exists (same category +
+  // same name, ignoring capital letters and extra spaces) is UPDATED, never
+  // added a second time. An image you already set by hand is kept.
   Future<int> importProductsFromCsv(List<int> bytes) async {
     final csvString = utf8.decode(bytes, allowMalformed: true);
 
@@ -89,7 +95,10 @@ class ProductService {
     final categoryIndex = column('Category');
     final priceIndex = column('Price (INR)');
     final descriptionIndex = column('Description');
-    final imageIndex = column('Product/Image Search Link');
+
+    // New file uses "Product Image URL"; the old file used a search link.
+    var imageIndex = column('Product Image URL');
+    if (imageIndex == -1) imageIndex = column('Product/Image Search Link');
 
     if ([
       nameIndex,
@@ -100,7 +109,10 @@ class ProductService {
       throw Exception('Invalid CSV format. Please use the Handa Grocery CSV.');
     }
 
-    final products = <Map<String, String>>[];
+    String key(String s) => s.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+
+    // Keyed by "category|name" so a repeated row in the CSV is merged.
+    final products = <String, Map<String, String>>{};
     final categories = <String>{};
 
     for (int i = 1; i < rows.length; i++) {
@@ -121,19 +133,17 @@ class ProductService {
         continue;
       }
 
-      final imageSearchLink = imageIndex >= 0 && row.length > imageIndex
+      final image = imageIndex >= 0 && row.length > imageIndex
           ? row[imageIndex].toString().trim()
           : '';
 
-      products.add({
+      products['${key(category)}|${key(name)}'] = {
         'name': name,
-        'text': name,
         'category': category,
         'price': price,
         'description': description,
-        'image': '',
-        'imageSearchLink': imageSearchLink,
-      });
+        'image': image.startsWith('http') ? image : '',
+      };
 
       categories.add(category);
     }
@@ -161,15 +171,16 @@ class ProductService {
 
     await categoryBatch.commit();
 
-    // STEP 2: Read existing products to avoid duplicates
-    // when importing the same CSV again.
+    // STEP 2: Read what is already in each category.
+    // name -> (document, does it already have an image?)
 
-    final existingProducts = <String, Map<String, DocumentReference>>{};
+    final existingProducts =
+    <String, Map<String, ({DocumentReference ref, bool hasImage})>>{};
 
     for (final category in categories) {
       final snapshot = await _db.collection(category).get();
 
-      final existing = <String, DocumentReference>{};
+      final existing = <String, ({DocumentReference ref, bool hasImage})>{};
 
       for (final doc in snapshot.docs) {
         final data = doc.data();
@@ -177,49 +188,51 @@ class ProductService {
         (data['name'] ?? data['text'] ?? '').toString().trim();
 
         if (existingName.isNotEmpty) {
-          existing[existingName.toLowerCase()] = doc.reference;
+          existing[key(existingName)] = (
+          ref: doc.reference,
+          hasImage: (data['image'] ?? '').toString().trim().isNotEmpty,
+          );
         }
       }
 
       existingProducts[category] = existing;
     }
 
-    // STEP 3: Upload products in batches.
+    // STEP 3: Write in batches (update if it exists, otherwise create).
 
+    final list = products.values.toList();
     int imported = 0;
 
-    for (int start = 0; start < products.length; start += 450) {
+    for (int start = 0; start < list.length; start += 450) {
       final batch = _db.batch();
 
-      final end =
-      (start + 450 < products.length) ? start + 450 : products.length;
+      final end = (start + 450 < list.length) ? start + 450 : list.length;
 
       for (int i = start; i < end; i++) {
-        final product = products[i];
+        final product = list[i];
 
         final category = product['category']!;
         final name = product['name']!;
+        final image = product['image']!;
 
-        final existingRef = existingProducts[category]![name.toLowerCase()];
-
-        final docRef = existingRef ?? _db.collection(category).doc();
-
-        // Remember it so a duplicate name later in the same CSV
-        // updates this document instead of creating another one.
-        existingProducts[category]![name.toLowerCase()] = docRef;
+        final existing = existingProducts[category]![key(name)];
+        final docRef = existing?.ref ?? _db.collection(category).doc();
 
         final data = <String, dynamic>{
           'name': name,
           'text': name,
           'price': product['price'],
           'description': product['description'],
-          'imageSearchLink': product['imageSearchLink'],
           'updatedAt': FieldValue.serverTimestamp(),
         };
 
-        if (existingRef == null) {
-          data['image'] = '';
+        // New product: use the CSV image.
+        // Existing product: only fill the image if it has none yet.
+        if (existing == null) {
+          data['image'] = image;
           data['createdAt'] = FieldValue.serverTimestamp();
+        } else if (!existing.hasImage && image.isNotEmpty) {
+          data['image'] = image;
         }
 
         batch.set(docRef, data, SetOptions(merge: true));
