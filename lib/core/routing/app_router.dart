@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:handa_grocery_admin_app/features/settings/pages/settings_page.dart';
 import '../../features/auth/cubit/auth_cubit.dart';
 import '../../features/auth/cubit/auth_state.dart';
 import '../../features/categories/pages/categories_page.dart';
@@ -131,11 +132,7 @@ GoRouter buildRouter(AuthCubit authCubit) {
           ),
           _section(
             '/settings',
-            const SectionPlaceholder(
-              title: 'Settings',
-              icon: Icons.settings_outlined,
-              description: 'Store settings will appear here.',
-            ),
+            const SettingsPage()
           ),
         ],
       ),
