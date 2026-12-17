@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 // Adjust this path to where app_theme.dart lives in your admin project.
 import '../../../core/theme/app_theme.dart';
+import '../../../services/order_service.dart';
 import '../cubit/orders_cubit.dart';
 
 class OrdersPage extends StatelessWidget {
@@ -61,8 +63,13 @@ class OrdersPage extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: 24),
                   itemCount: state.orders.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 14),
-                  itemBuilder: (context, index) =>
-                      _OrderCard(order: state.orders[index]),
+                  itemBuilder: (context, index) {
+                    final order = state.orders[index];
+                    return _OrderCard(
+                      key: ValueKey(order['orderId']),
+                      order: order,
+                    );
+                  },
                 ),
               ),
             ],
@@ -71,6 +78,26 @@ class OrdersPage extends StatelessWidget {
       },
     );
   }
+}
+
+// ───────────────────────── Helpers ─────────────────────────
+
+String _money(dynamic value) {
+  num? number;
+
+  if (value is num) {
+    number = value;
+  } else {
+    number = num.tryParse(value?.toString() ?? '');
+  }
+
+  if (number == null) return '₹0';
+
+  if (number == number.roundToDouble()) {
+    return '₹${number.toInt()}';
+  }
+
+  return '₹${number.toStringAsFixed(2)}';
 }
 
 // ───────────────────────── Header ─────────────────────────
@@ -152,8 +179,54 @@ class _Header extends StatelessWidget {
 // ───────────────────────── Order card ─────────────────────────
 
 class _OrderCard extends StatelessWidget {
-  const _OrderCard({required this.order});
+  const _OrderCard({super.key, required this.order});
   final Map<String, dynamic> order;
+
+  Future<void> _changeStatus(
+      BuildContext context,
+      String? status,
+      String current,
+      ) async {
+    if (status == null || status == current) return;
+
+    final cubit = context.read<OrdersCubit>();
+    final messenger = ScaffoldMessenger.of(context);
+
+    Map<String, String>? partner;
+
+    if (status == OrderFlow.cancelled) {
+      final bool? confirmed = await showDialog<bool>(
+        context: context,
+        builder: (_) => const _ConfirmCancelDialog(),
+      );
+
+      if (confirmed != true) return;
+    } else if (status == OrderFlow.outForDelivery) {
+      partner = await showDialog<Map<String, String>>(
+        context: context,
+        builder: (_) => const _DeliveryPartnerDialog(),
+      );
+
+      // Dialog dismissed: do not change the status.
+      if (partner == null) return;
+    }
+
+    final String? error = await cubit.updateStatus(
+      order,
+      status,
+      deliveryPartner: partner,
+    );
+
+    if (error != null) {
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(error),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -181,14 +254,36 @@ class _OrderCard extends StatelessWidget {
         : <String>[];
 
     final orderId = (order['orderId'] ?? '').toString();
-    final total = order['totalAmount'] ?? 0;
     final method = (order['paymentMethod'] ?? '').toString();
     final payStatus = (order['paymentStatus'] ?? '').toString();
     final currentStatus = (order['orderStatus'] ?? 'Order Placed').toString();
 
-    final options = OrdersPage.statuses.contains(currentStatus)
-        ? OrdersPage.statuses
-        : [currentStatus, ...OrdersPage.statuses];
+    // Items + delivery line (only for orders saved with a delivery charge)
+    String chargesText = '';
+    if (order.containsKey('deliveryCharge')) {
+      final dynamic fee = order['deliveryCharge'];
+      final bool free = fee is num ? fee == 0 : true;
+
+      chargesText =
+      'Items ${_money(order['itemsTotal'])}  •  Delivery ${free ? 'FREE' : _money(fee)}';
+    }
+
+    // Delivery partner (only if admin saved one)
+    final rawPartner = order['deliveryPartner'];
+    final partnerMap = rawPartner is Map
+        ? Map<String, dynamic>.from(rawPartner)
+        : <String, dynamic>{};
+    final partnerText = [partnerMap['name'], partnerMap['phone']]
+        .where((p) => p != null && p.toString().trim().isNotEmpty)
+        .join('  •  ');
+
+    final bool cancelledByCustomer =
+        currentStatus == OrderFlow.cancelled && order['cancelledBy'] == 'customer';
+
+    // Only forward steps (and Cancel) are offered; final statuses are locked.
+    final List<String> allowed = OrderFlow.allowedNext(currentStatus);
+    final bool locked = allowed.isEmpty;
+    final List<String> options = [currentStatus, ...allowed];
 
     final statusColor = AppColors.statusColor(currentStatus);
 
@@ -256,7 +351,7 @@ class _OrderCard extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            '₹$total',
+                            _money(order['totalAmount']),
                             style: GoogleFonts.poppins(
                               fontSize: 20,
                               fontWeight: FontWeight.w700,
@@ -284,6 +379,20 @@ class _OrderCard extends StatelessWidget {
                         text: payStatus.isEmpty
                             ? method
                             : '$method  •  $payStatus',
+                      ),
+                      _InfoRow(
+                        icon: Icons.local_shipping_outlined,
+                        text: chargesText,
+                      ),
+                      _InfoRow(
+                        icon: Icons.delivery_dining_rounded,
+                        text: partnerText.isEmpty
+                            ? ''
+                            : 'Delivery partner: $partnerText',
+                      ),
+                      _InfoRow(
+                        icon: Icons.info_outline_rounded,
+                        text: cancelledByCustomer ? 'Cancelled by customer' : '',
                       ),
 
                       if (items.isNotEmpty) ...[
@@ -344,8 +453,10 @@ class _OrderCard extends StatelessWidget {
                                   value: currentStatus,
                                   borderRadius: BorderRadius.circular(14),
                                   dropdownColor: Colors.white,
-                                  icon: const Icon(
-                                    Icons.keyboard_arrow_down_rounded,
+                                  icon: Icon(
+                                    locked
+                                        ? Icons.lock_outline_rounded
+                                        : Icons.keyboard_arrow_down_rounded,
                                     color: AppColors.deepGreen,
                                   ),
                                   style: GoogleFonts.poppins(
@@ -373,20 +484,30 @@ class _OrderCard extends StatelessWidget {
                                       ),
                                     );
                                   }).toList(),
-                                  onChanged: (status) {
-                                    if (status != null &&
-                                        status != currentStatus) {
-                                      context
-                                          .read<OrdersCubit>()
-                                          .updateStatus(order, status);
-                                    }
-                                  },
+                                  onChanged: locked
+                                      ? null
+                                      : (status) => _changeStatus(
+                                    context,
+                                    status,
+                                    currentStatus,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ],
                       ),
+
+                      if (locked) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'Final status. This order can no longer be changed.',
+                          style: GoogleFonts.poppins(
+                            fontSize: 11,
+                            color: AppColors.mutedText,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -426,6 +547,193 @@ class _InfoRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+// ───────────────────────── Dialogs ─────────────────────────
+
+class _ConfirmCancelDialog extends StatelessWidget {
+  const _ConfirmCancelDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      title: Text(
+        'Cancel this order?',
+        style: GoogleFonts.poppins(
+          fontWeight: FontWeight.w700,
+          color: AppColors.darkText,
+        ),
+      ),
+      content: Text(
+        'The customer will see this order as cancelled. '
+            'This cannot be undone.',
+        style: GoogleFonts.poppins(fontSize: 13, color: AppColors.mutedText),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: Text(
+            'Keep order',
+            style: GoogleFonts.poppins(
+              fontWeight: FontWeight.w600,
+              color: AppColors.green,
+            ),
+          ),
+        ),
+        ElevatedButton(
+          onPressed: () => Navigator.pop(context, true),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.orange,
+            foregroundColor: Colors.white,
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          child: Text(
+            'Cancel order',
+            style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DeliveryPartnerDialog extends StatefulWidget {
+  const _DeliveryPartnerDialog();
+
+  @override
+  State<_DeliveryPartnerDialog> createState() => _DeliveryPartnerDialogState();
+}
+
+class _DeliveryPartnerDialogState extends State<_DeliveryPartnerDialog> {
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final TextEditingController _name = TextEditingController();
+  final TextEditingController _phone = TextEditingController();
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _phone.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (!_formKey.currentState!.validate()) return;
+
+    Navigator.pop(context, <String, String>{
+      'name': _name.text.trim(),
+      'phone': _phone.text.trim(),
+    });
+  }
+
+  InputDecoration _decoration(String label, IconData icon) {
+    return InputDecoration(
+      labelText: label,
+      prefixIcon: Icon(icon, color: AppColors.green, size: 20),
+      counterText: '',
+      filled: true,
+      fillColor: AppColors.background,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: AppColors.border),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: AppColors.border),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: AppColors.green, width: 1.4),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      title: Text(
+        'Delivery partner',
+        style: GoogleFonts.poppins(
+          fontWeight: FontWeight.w700,
+          color: AppColors.darkText,
+        ),
+      ),
+      content: SizedBox(
+        width: 360,
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: _name,
+                textCapitalization: TextCapitalization.words,
+                decoration: _decoration('Partner name', Icons.person_outline),
+                validator: (value) {
+                  if (value == null || value.trim().length < 2) {
+                    return 'Enter the partner name';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _phone,
+                keyboardType: TextInputType.phone,
+                maxLength: 10,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration:
+                _decoration('Phone (optional)', Icons.phone_outlined),
+                validator: (value) {
+                  final String text = value?.trim() ?? '';
+                  if (text.isEmpty) return null;
+                  if (!RegExp(r'^[6-9]\d{9}$').hasMatch(text)) {
+                    return 'Enter a valid 10-digit number';
+                  }
+                  return null;
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(
+            'Cancel',
+            style: GoogleFonts.poppins(
+              fontWeight: FontWeight.w600,
+              color: AppColors.green,
+            ),
+          ),
+        ),
+        ElevatedButton(
+          onPressed: _submit,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.green,
+            foregroundColor: Colors.white,
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          child: Text(
+            'Out for delivery',
+            style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
+          ),
+        ),
+      ],
     );
   }
 }

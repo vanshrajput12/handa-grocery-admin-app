@@ -1,4 +1,3 @@
-
 import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -16,14 +15,24 @@ class OrdersCubit extends Cubit<OrdersState> {
   final OrderService _service;
   StreamSubscription<List<Map<String, dynamic>>>? _subscription;
 
-  Future<void> updateStatus(
+  /// Returns null on success, or a message to show to the admin.
+  /// A failed update no longer replaces the orders list with an error screen.
+  Future<String?> updateStatus(
       Map<String, dynamic> order,
-      String status,
-      ) async {
+      String status, {
+        Map<String, String>? deliveryPartner,
+      }) async {
     try {
-      await _service.updateOrderStatus(order, status);
+      await _service.updateOrderStatus(
+        order,
+        status,
+        deliveryPartner: deliveryPartner,
+      );
+      return null;
+    } on OrderUpdateException catch (error) {
+      return error.message;
     } catch (error) {
-      emit(OrdersError(error.toString()));
+      return 'Could not update the order: $error';
     }
   }
 
