@@ -35,8 +35,9 @@ class OrderFlow {
     if (isFinal(current)) return const [];
 
     final int index = forwardSteps.indexOf(current);
-    final List<String> next =
-    index == -1 ? List<String>.from(forwardSteps) : forwardSteps.sublist(index + 1);
+    final List<String> next = index == -1
+        ? List<String>.from(forwardSteps)
+        : forwardSteps.sublist(index + 1);
 
     return [...next, cancelled];
   }
@@ -100,6 +101,7 @@ class OrderService {
       Map<String, dynamic> order,
       String status, {
         Map<String, String>? deliveryPartner,
+        String? cancelReason,
       }) async {
     final reference = order['_reference'];
 
@@ -140,6 +142,11 @@ class OrderService {
 
       if (status == OrderFlow.cancelled) {
         updates['cancelledBy'] = 'admin';
+
+        final String reason = (cancelReason ?? '').trim();
+        if (reason.isNotEmpty) {
+          updates['cancelReason'] = reason;
+        }
       }
 
       if (status == OrderFlow.outForDelivery && deliveryPartner != null) {
@@ -152,6 +159,42 @@ class OrderService {
       }
 
       transaction.update(reference, updates);
+    });
+  }
+
+  /// Marks the payment of a delivered order as received (Cash on Delivery).
+  /// Safe to call twice: an order that is already paid is left unchanged.
+  Future<void> markPaymentReceived(Map<String, dynamic> order) async {
+    final reference = order['_reference'];
+
+    if (reference is! DocumentReference<Map<String, dynamic>>) {
+      throw const OrderUpdateException('Invalid order reference.');
+    }
+
+    await _db.runTransaction((transaction) async {
+      final snapshot = await transaction.get(reference);
+      final Map<String, dynamic>? data = snapshot.data();
+
+      if (!snapshot.exists || data == null) {
+        throw const OrderUpdateException('This order no longer exists.');
+      }
+
+      final String status = (data['orderStatus'] ?? '').toString();
+      final String payment = (data['paymentStatus'] ?? '').toString();
+
+      if (status != 'Delivered') {
+        throw const OrderUpdateException(
+          'Cash can only be marked as received after the order is delivered.',
+        );
+      }
+
+      if (payment.toLowerCase() == 'paid') return;
+
+      transaction.update(reference, {
+        'paymentStatus': 'Paid',
+        'paidAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
     });
   }
 }
