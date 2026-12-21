@@ -16,23 +16,38 @@ class OrdersCubit extends Cubit<OrdersState> {
   StreamSubscription<List<Map<String, dynamic>>>? _subscription;
 
   /// Returns null on success, or a message to show to the admin.
-  /// A failed update no longer replaces the orders list with an error screen.
+  /// A failed update never replaces the orders list with an error screen.
   Future<String?> updateStatus(
       Map<String, dynamic> order,
       String status, {
         Map<String, String>? deliveryPartner,
+        String? cancelReason,
       }) async {
     try {
       await _service.updateOrderStatus(
         order,
         status,
         deliveryPartner: deliveryPartner,
+        cancelReason: cancelReason,
       );
       return null;
     } on OrderUpdateException catch (error) {
       return error.message;
     } catch (error) {
       return 'Could not update the order: $error';
+    }
+  }
+
+  /// Marks a delivered Cash on Delivery order as paid.
+  /// Returns null on success, or a message to show to the admin.
+  Future<String?> markPaymentReceived(Map<String, dynamic> order) async {
+    try {
+      await _service.markPaymentReceived(order);
+      return null;
+    } on OrderUpdateException catch (error) {
+      return error.message;
+    } catch (error) {
+      return 'Could not update the payment: $error';
     }
   }
 
