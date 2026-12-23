@@ -86,7 +86,6 @@ bool _matchesQuery(Map<String, dynamic> order, String query) {
       if (item is Map) parts.add(item['productName']?.toString() ?? '');
     }
   }
-
   return parts.join(' ').toLowerCase().contains(query);
 }
 
@@ -114,8 +113,18 @@ String _formatDate(dynamic value) {
   final DateTime d = value.toDate();
 
   const List<String> months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
   ];
 
   final int hour = d.hour > 12
@@ -199,8 +208,8 @@ class _OrdersPageState extends State<OrdersPage> {
         final List<Map<String, dynamic>> visible = all
             .where(
               (o) =>
-          _inFilter(_statusOf(o), _filter) && _matchesQuery(o, _query),
-        )
+                  _inFilter(_statusOf(o), _filter) && _matchesQuery(o, _query),
+            )
             .toList();
 
         return Padding(
@@ -220,25 +229,25 @@ class _OrdersPageState extends State<OrdersPage> {
               Expanded(
                 child: visible.isEmpty
                     ? _CenterMessage(
-                  icon: Icons.search_off_rounded,
-                  title: 'No orders found',
-                  subtitle: _query.isEmpty
-                      ? 'There are no orders under "${_filter.label}" yet.'
-                      : 'Nothing matches "${_search.text.trim()}".',
-                  color: AppColors.green,
-                )
+                        icon: Icons.search_off_rounded,
+                        title: 'No orders found',
+                        subtitle: _query.isEmpty
+                            ? 'There are no orders under "${_filter.label}" yet.'
+                            : 'Nothing matches "${_search.text.trim()}".',
+                        color: AppColors.green,
+                      )
                     : ListView.separated(
-                  padding: const EdgeInsets.only(bottom: 24),
-                  itemCount: visible.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 14),
-                  itemBuilder: (context, index) {
-                    final order = visible[index];
-                    return _OrderCard(
-                      key: ValueKey(order['orderId']),
-                      order: order,
-                    );
-                  },
-                ),
+                        padding: const EdgeInsets.only(bottom: 24),
+                        itemCount: visible.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 14),
+                        itemBuilder: (context, index) {
+                          final order = visible[index];
+                          return _OrderCard(
+                            key: ValueKey(order['orderId']),
+                            order: order,
+                          );
+                        },
+                      ),
               ),
             ],
           ),
@@ -267,13 +276,13 @@ class _OrdersPageState extends State<OrdersPage> {
         suffixIcon: _query.isEmpty
             ? null
             : IconButton(
-          icon: const Icon(Icons.close_rounded, size: 20),
-          color: AppColors.mutedText,
-          onPressed: () {
-            _search.clear();
-            setState(() => _query = '');
-          },
-        ),
+                icon: const Icon(Icons.close_rounded, size: 20),
+                color: AppColors.mutedText,
+                onPressed: () {
+                  _search.clear();
+                  setState(() => _query = '');
+                },
+              ),
         filled: true,
         fillColor: Colors.white,
         contentPadding: const EdgeInsets.symmetric(vertical: 14),
@@ -452,10 +461,10 @@ class _OrderCard extends StatelessWidget {
   /// before the await, so they stay valid even if this card disappears from
   /// the list (for example when the order moves to another tab).
   Future<void> _run(
-      BuildContext context,
-      Future<String?> Function(OrdersCubit cubit) action,
-      String success,
-      ) async {
+    BuildContext context,
+    Future<String?> Function(OrdersCubit cubit) action,
+    String success,
+  ) async {
     final OrdersCubit cubit = context.read<OrdersCubit>();
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
 
@@ -473,7 +482,7 @@ class _OrderCard extends StatelessWidget {
   Future<void> _accept(BuildContext context) {
     return _run(
       context,
-          (cubit) => cubit.updateStatus(order, 'Confirmed'),
+      (cubit) => cubit.updateStatus(order, 'Confirmed'),
       'Order accepted',
     );
   }
@@ -491,20 +500,17 @@ class _OrderCard extends StatelessWidget {
 
     await _run(
       context,
-          (cubit) => cubit.updateStatus(
-        order,
-        OrderFlow.cancelled,
-        cancelReason: reason,
-      ),
+      (cubit) =>
+          cubit.updateStatus(order, OrderFlow.cancelled, cancelReason: reason),
       isNew ? 'Order rejected' : 'Order cancelled',
     );
   }
 
   Future<void> _changeStatus(
-      BuildContext context,
-      String? status,
-      String current,
-      ) async {
+    BuildContext context,
+    String? status,
+    String current,
+  ) async {
     if (status == null || status == current) return;
 
     if (status == OrderFlow.cancelled) {
@@ -526,7 +532,7 @@ class _OrderCard extends StatelessWidget {
 
     await _run(
       context,
-          (cubit) => cubit.updateStatus(order, status, deliveryPartner: partner),
+      (cubit) => cubit.updateStatus(order, status, deliveryPartner: partner),
       'Status updated to $status',
     );
   }
@@ -545,7 +551,7 @@ class _OrderCard extends StatelessWidget {
 
     await _run(
       context,
-          (cubit) => cubit.markPaymentReceived(order),
+      (cubit) => cubit.markPaymentReceived(order),
       'Payment marked as received',
     );
   }
@@ -557,8 +563,8 @@ class _OrderCard extends StatelessWidget {
         ? Map<String, dynamic>.from(rawAddress)
         : <String, dynamic>{};
 
-    final customer =
-    (addr['name'] ?? order['userEmail'] ?? 'Customer').toString();
+    final customer = (addr['name'] ?? order['userEmail'] ?? 'Customer')
+        .toString();
     final phone = (addr['phone'] ?? '').toString();
     final fullAddress = [
       addr['address'],
@@ -570,9 +576,9 @@ class _OrderCard extends StatelessWidget {
     final rawItems = order['items'];
     final items = rawItems is List
         ? rawItems
-        .whereType<Map>()
-        .map((i) => '${i['productName']} × ${i['quantity']}')
-        .toList()
+              .whereType<Map>()
+              .map((i) => '${i['productName']} × ${i['quantity']}')
+              .toList()
         : <String>[];
 
     final orderId = (order['orderId'] ?? '').toString();
@@ -582,7 +588,8 @@ class _OrderCard extends StatelessWidget {
 
     final bool isNew = currentStatus == 'Order Placed';
     final bool isDelivered = currentStatus == 'Delivered';
-    final bool cashPending = isDelivered &&
+    final bool cashPending =
+        isDelivered &&
         payStatus.toLowerCase() != 'paid' &&
         method.toLowerCase().contains('cash');
 
@@ -595,7 +602,7 @@ class _OrderCard extends StatelessWidget {
       final bool free = fee is num ? fee == 0 : true;
 
       chargesText =
-      'Items ${_money(order['itemsTotal'])}  •  Delivery ${free ? 'FREE' : _money(fee)}';
+          'Items ${_money(order['itemsTotal'])}  •  Delivery ${free ? 'FREE' : _money(fee)}';
     }
 
     // Delivery partner (only if admin saved one)
@@ -603,9 +610,10 @@ class _OrderCard extends StatelessWidget {
     final partnerMap = rawPartner is Map
         ? Map<String, dynamic>.from(rawPartner)
         : <String, dynamic>{};
-    final partnerText = [partnerMap['name'], partnerMap['phone']]
-        .where((p) => p != null && p.toString().trim().isNotEmpty)
-        .join('  •  ');
+    final partnerText = [
+      partnerMap['name'],
+      partnerMap['phone'],
+    ].where((p) => p != null && p.toString().trim().isNotEmpty).join('  •  ');
 
     // Who cancelled, and why
     String cancelText = '';
@@ -699,8 +707,9 @@ class _OrderCard extends StatelessWidget {
                                         ),
                                         decoration: BoxDecoration(
                                           color: AppColors.orange,
-                                          borderRadius:
-                                          BorderRadius.circular(10),
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
                                         ),
                                         child: Text(
                                           'NEW',
@@ -773,25 +782,25 @@ class _OrderCard extends StatelessWidget {
                           children: items
                               .map(
                                 (t) => Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.background,
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(color: AppColors.border),
-                              ),
-                              child: Text(
-                                t,
-                                style: GoogleFonts.poppins(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: AppColors.darkText,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.background,
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(color: AppColors.border),
+                                  ),
+                                  child: Text(
+                                    t,
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w500,
+                                      color: AppColors.darkText,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ),
-                          )
+                              )
                               .toList(),
                         ),
                       ],
@@ -802,7 +811,12 @@ class _OrderCard extends StatelessWidget {
                       if (isNew)
                         _newOrderButtons(context)
                       else
-                        _statusDropdown(context, currentStatus, options, locked),
+                        _statusDropdown(
+                          context,
+                          currentStatus,
+                          options,
+                          locked,
+                        ),
 
                       if (cashPending) ...[
                         const SizedBox(height: 10),
@@ -912,11 +926,11 @@ class _OrderCard extends StatelessWidget {
   }
 
   Widget _statusDropdown(
-      BuildContext context,
-      String currentStatus,
-      List<String> options,
-      bool locked,
-      ) {
+    BuildContext context,
+    String currentStatus,
+    List<String> options,
+    bool locked,
+  ) {
     return Row(
       children: [
         Text(
@@ -1093,27 +1107,27 @@ class _ReasonDialogState extends State<_ReasonDialog> {
               children: _quickReasons
                   .map(
                     (reason) => ActionChip(
-                  label: Text(
-                    reason,
-                    style: GoogleFonts.poppins(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.deepGreen,
+                      label: Text(
+                        reason,
+                        style: GoogleFonts.poppins(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.deepGreen,
+                        ),
+                      ),
+                      backgroundColor: AppColors.softGreen,
+                      side: BorderSide.none,
+                      onPressed: () {
+                        setState(() {
+                          _controller.text = reason;
+                          _controller.selection = TextSelection.collapsed(
+                            offset: reason.length,
+                          );
+                          _error = null;
+                        });
+                      },
                     ),
-                  ),
-                  backgroundColor: AppColors.softGreen,
-                  side: BorderSide.none,
-                  onPressed: () {
-                    setState(() {
-                      _controller.text = reason;
-                      _controller.selection = TextSelection.collapsed(
-                        offset: reason.length,
-                      );
-                      _error = null;
-                    });
-                  },
-                ),
-              )
+                  )
                   .toList(),
             ),
             const SizedBox(height: 14),
@@ -1136,8 +1150,10 @@ class _ReasonDialogState extends State<_ReasonDialog> {
                 enabledBorder: normal,
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
-                  borderSide:
-                  const BorderSide(color: AppColors.green, width: 1.4),
+                  borderSide: const BorderSide(
+                    color: AppColors.green,
+                    width: 1.4,
+                  ),
                 ),
               ),
             ),
@@ -1321,8 +1337,10 @@ class _DeliveryPartnerDialogState extends State<_DeliveryPartnerDialog> {
                 keyboardType: TextInputType.phone,
                 maxLength: 10,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration:
-                _decoration('Phone (optional)', Icons.phone_outlined),
+                decoration: _decoration(
+                  'Phone (optional)',
+                  Icons.phone_outlined,
+                ),
                 validator: (value) {
                   final String text = value?.trim() ?? '';
                   if (text.isEmpty) return null;
