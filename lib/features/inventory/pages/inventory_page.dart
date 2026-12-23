@@ -54,9 +54,9 @@ class _Item {
   final int? stock; // null = stock was never set for this product
 
   factory _Item.from(
-      String category,
-      QueryDocumentSnapshot<Map<String, dynamic>> d,
-      ) {
+    String category,
+    QueryDocumentSnapshot<Map<String, dynamic>> d,
+  ) {
     final m = d.data();
     final raw = m['stock'];
     final stock = raw == null ? null : num.tryParse(raw.toString())?.toInt();
@@ -108,17 +108,16 @@ class _InventoryPageState extends State<InventoryPage> {
     // exists, so make sure the default ones are there first.
     for (final c in _defaultCategories) {
       try {
-        await _db
-            .collection('categories')
-            .doc(c)
-            .set({'name': c}, SetOptions(merge: true));
+        await _db.collection('categories').doc(c).set({
+          'name': c,
+        }, SetOptions(merge: true));
       } catch (_) {}
     }
     if (!mounted) return;
-    _catSub = _db.collection('categories').snapshots().listen(
-      _onCategories,
-      onError: (_) => _onCategories(null),
-    );
+    _catSub = _db
+        .collection('categories')
+        .snapshots()
+        .listen(_onCategories, onError: (_) => _onCategories(null));
   }
 
   void _onCategories(QuerySnapshot<Map<String, dynamic>>? snap) {
@@ -133,24 +132,27 @@ class _InventoryPageState extends State<InventoryPage> {
 
     for (final c in list) {
       if (_prodSubs.containsKey(c)) continue;
-      _prodSubs[c] = _db.collection(c).snapshots().listen(
+      _prodSubs[c] = _db
+          .collection(c)
+          .snapshots()
+          .listen(
             (s) {
-          if (!mounted) return;
-          setState(() {
-            _byCategory[c] = s.docs.map((d) => _Item.from(c, d)).toList();
-            _errors.remove(c);
-            _loaded.add(c);
-          });
-        },
-        onError: (Object e) {
-          if (!mounted) return;
-          setState(() {
-            _byCategory.remove(c);
-            _errors[c] = '$e';
-            _loaded.add(c);
-          });
-        },
-      );
+              if (!mounted) return;
+              setState(() {
+                _byCategory[c] = s.docs.map((d) => _Item.from(c, d)).toList();
+                _errors.remove(c);
+                _loaded.add(c);
+              });
+            },
+            onError: (Object e) {
+              if (!mounted) return;
+              setState(() {
+                _byCategory.remove(c);
+                _errors[c] = '$e';
+                _loaded.add(c);
+              });
+            },
+          );
     }
     for (final c in _prodSubs.keys.toList()) {
       if (!list.contains(c)) {
@@ -206,8 +208,10 @@ class _InventoryPageState extends State<InventoryPage> {
 
   Future<void> _write(_Item item, Map<String, dynamic> data) async {
     try {
-      await item.ref
-          .update({...data, 'updatedAt': FieldValue.serverTimestamp()});
+      await item.ref.update({
+        ...data,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
     } catch (e) {
       if (mounted) _toast('Could not update stock: $e', error: true);
     }
@@ -247,7 +251,9 @@ class _InventoryPageState extends State<InventoryPage> {
             Text(
               'Items with this many units or fewer are marked "Low stock".',
               style: GoogleFonts.poppins(
-                  fontSize: 12.5, color: AppColors.mutedText),
+                fontSize: 12.5,
+                color: AppColors.mutedText,
+              ),
             ),
             const SizedBox(height: 14),
             TextField(
@@ -291,20 +297,21 @@ class _InventoryPageState extends State<InventoryPage> {
     }
 
     final q = _query.toLowerCase();
-    final shown = all.where((i) {
-      if (_categoryFilter != null && i.category != _categoryFilter) {
-        return false;
-      }
-      if (_statusFilter != null && _statusOf(i) != _statusFilter) return false;
-      if (q.isNotEmpty && !i.name.toLowerCase().contains(q)) return false;
-      return true;
-    }).toList()
-      ..sort((a, b) {
-        final r = _statusOf(a).rank.compareTo(_statusOf(b).rank);
-        return r != 0
-            ? r
-            : a.name.toLowerCase().compareTo(b.name.toLowerCase());
-      });
+    final shown =
+        all.where((i) {
+          if (_categoryFilter != null && i.category != _categoryFilter) {
+            return false;
+          }
+          if (_statusFilter != null && _statusOf(i) != _statusFilter)
+            return false;
+          if (q.isNotEmpty && !i.name.toLowerCase().contains(q)) return false;
+          return true;
+        }).toList()..sort((a, b) {
+          final r = _statusOf(a).rank.compareTo(_statusOf(b).rank);
+          return r != 0
+              ? r
+              : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        });
 
     return CustomScrollView(
       slivers: [
@@ -321,7 +328,7 @@ class _InventoryPageState extends State<InventoryPage> {
                   counts: counts,
                   active: _statusFilter,
                   onTap: (s) => setState(
-                        () => _statusFilter = _statusFilter == s ? null : s,
+                    () => _statusFilter = _statusFilter == s ? null : s,
                   ),
                 ),
                 const SizedBox(height: 18),
@@ -390,20 +397,17 @@ class _InventoryPageState extends State<InventoryPage> {
                 crossAxisSpacing: 14,
                 mainAxisSpacing: 14,
               ),
-              delegate: SliverChildBuilderDelegate(
-                    (context, i) {
-                  final item = shown[i];
-                  return _StockCard(
-                    key: ValueKey(item.ref.path),
-                    item: item,
-                    status: _statusOf(item),
-                    onMinus: () => _adjust(item, -1),
-                    onPlus: () => _adjust(item, 1),
-                    onEdit: () => _editStock(item),
-                  );
-                },
-                childCount: shown.length,
-              ),
+              delegate: SliverChildBuilderDelegate((context, i) {
+                final item = shown[i];
+                return _StockCard(
+                  key: ValueKey(item.ref.path),
+                  item: item,
+                  status: _statusOf(item),
+                  onMinus: () => _adjust(item, -1),
+                  onPlus: () => _adjust(item, 1),
+                  onEdit: () => _editStock(item),
+                );
+              }, childCount: shown.length),
             ),
           ),
       ],
@@ -466,13 +470,18 @@ class _Header extends StatelessWidget {
               borderRadius: BorderRadius.circular(30),
               onTap: onThreshold,
               child: Padding(
-                padding:
-                const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 11,
+                ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.notifications_active_outlined,
-                        color: Colors.white, size: 18),
+                    const Icon(
+                      Icons.notifications_active_outlined,
+                      color: Colors.white,
+                      size: 18,
+                    ),
                     const SizedBox(width: 6),
                     Text(
                       '≤ $threshold',
@@ -513,8 +522,13 @@ class _StatsRow extends StatelessWidget {
         final cols = c.maxWidth >= 700 ? 4 : 2;
         final w = (c.maxWidth - (cols - 1) * 12) / cols;
 
-        Widget stat(String label, int value, IconData icon, Color color,
-            {_Status? status}) {
+        Widget stat(
+          String label,
+          int value,
+          IconData icon,
+          Color color, {
+          _Status? status,
+        }) {
           final selected = status != null && status == active;
           return SizedBox(
             width: w,
@@ -582,17 +596,33 @@ class _StatsRow extends StatelessWidget {
           spacing: 12,
           runSpacing: 12,
           children: [
-            stat('Total products', total, Icons.inventory_2_outlined,
-                AppColors.deepGreen),
-            stat('In stock', counts[_Status.inStock]!,
-                Icons.check_circle_outline_rounded, AppColors.green,
-                status: _Status.inStock),
-            stat('Low stock', counts[_Status.low]!,
-                Icons.warning_amber_rounded, AppColors.orange,
-                status: _Status.low),
-            stat('Out of stock', counts[_Status.out]!,
-                Icons.remove_shopping_cart_outlined, AppColors.error,
-                status: _Status.out),
+            stat(
+              'Total products',
+              total,
+              Icons.inventory_2_outlined,
+              AppColors.deepGreen,
+            ),
+            stat(
+              'In stock',
+              counts[_Status.inStock]!,
+              Icons.check_circle_outline_rounded,
+              AppColors.green,
+              status: _Status.inStock,
+            ),
+            stat(
+              'Low stock',
+              counts[_Status.low]!,
+              Icons.warning_amber_rounded,
+              AppColors.orange,
+              status: _Status.low,
+            ),
+            stat(
+              'Out of stock',
+              counts[_Status.out]!,
+              Icons.remove_shopping_cart_outlined,
+              AppColors.error,
+              status: _Status.out,
+            ),
           ],
         );
       },
@@ -708,8 +738,10 @@ class _CategoryPicker extends StatelessWidget {
           isDense: true,
           borderRadius: BorderRadius.circular(14),
           dropdownColor: Colors.white,
-          icon: const Icon(Icons.keyboard_arrow_down_rounded,
-              color: AppColors.deepGreen),
+          icon: const Icon(
+            Icons.keyboard_arrow_down_rounded,
+            color: AppColors.deepGreen,
+          ),
           style: GoogleFonts.poppins(
             fontSize: 12.5,
             fontWeight: FontWeight.w600,
@@ -721,7 +753,7 @@ class _CategoryPicker extends StatelessWidget {
               child: Text('All categories'),
             ),
             ...categories.map(
-                  (c) => DropdownMenuItem<String?>(value: c, child: Text(c)),
+              (c) => DropdownMenuItem<String?>(value: c, child: Text(c)),
             ),
           ],
           onChanged: onChanged,
@@ -748,14 +780,17 @@ class _ErrorBanner extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.info_outline_rounded,
-              color: AppColors.orange, size: 20),
+          const Icon(
+            Icons.info_outline_rounded,
+            color: AppColors.orange,
+            size: 20,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               'Could not load: ${errors.keys.join(', ')}. '
-                  'Check that each has a document in "categories" and that your '
-                  'account has the admin claim.',
+              'Check that each has a document in "categories" and that your '
+              'account has the admin claim.',
               style: GoogleFonts.poppins(
                 fontSize: 12,
                 height: 1.5,
@@ -972,10 +1007,10 @@ class _Thumb extends StatelessWidget {
         width: size,
         child: url.startsWith('http')
             ? Image.network(
-          url,
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => _placeholder(),
-        )
+                url,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => _placeholder(),
+              )
             : _placeholder(),
       ),
     );
@@ -1104,8 +1139,10 @@ class _StockDialogState extends State<_StockDialog> {
             item.stock == null
                 ? 'Stock not set yet'
                 : 'Current stock: ${item.stock}',
-            style:
-            GoogleFonts.poppins(fontSize: 12, color: AppColors.mutedText),
+            style: GoogleFonts.poppins(
+              fontSize: 12,
+              color: AppColors.mutedText,
+            ),
           ),
           const SizedBox(height: 16),
           TextField(
