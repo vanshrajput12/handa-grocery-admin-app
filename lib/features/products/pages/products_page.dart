@@ -335,6 +335,7 @@ class _ProductsPageState extends State<ProductsPage> {
                   return _ProductCard(
                     name: _nameOf(d),
                     price: (d['price'] ?? '').toString(),
+                    unit: (d['unit'] ?? '').toString(),
                     description: (d['description'] ?? '').toString(),
                     image: (d['image'] ?? '').toString(),
                     onEdit: () => _openForm(categories, doc: doc),
@@ -438,6 +439,7 @@ class _ProductCard extends StatelessWidget {
   const _ProductCard({
     required this.name,
     required this.price,
+    required this.unit,
     required this.description,
     required this.image,
     required this.onEdit,
@@ -446,6 +448,7 @@ class _ProductCard extends StatelessWidget {
 
   final String name;
   final String price;
+  final String unit;
   final String description;
   final String image;
   final VoidCallback onEdit;
@@ -501,13 +504,39 @@ class _ProductCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 6),
-                Text(
-                  shownPrice,
-                  style: GoogleFonts.poppins(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.green,
-                  ),
+                Row(
+                  children: [
+                    Text(
+                      shownPrice,
+                      style: GoogleFonts.poppins(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.green,
+                      ),
+                    ),
+                    if (unit.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: AppColors.border),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            unit,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.poppins(
+                              fontSize: 11,
+                              color: AppColors.darkText,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ],
             ),
@@ -683,6 +712,7 @@ class _ProductFormState extends State<_ProductForm> {
 
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _name;
+  late final TextEditingController _unit;
   late final TextEditingController _price;
   late final TextEditingController _image;
   late final TextEditingController _desc;
@@ -698,6 +728,7 @@ class _ProductFormState extends State<_ProductForm> {
     super.initState();
     final d = widget.doc?.data() ?? <String, dynamic>{};
     _name = TextEditingController(text: _nameOf(d));
+    _unit = TextEditingController(text: (d['unit'] ?? '').toString());
     _price = TextEditingController(text: (d['price'] ?? '').toString());
     _image = TextEditingController(text: (d['image'] ?? '').toString());
     _desc = TextEditingController(text: (d['description'] ?? '').toString());
@@ -707,6 +738,7 @@ class _ProductFormState extends State<_ProductForm> {
   @override
   void dispose() {
     _name.dispose();
+    _unit.dispose();
     _price.dispose();
     _image.dispose();
     _desc.dispose();
@@ -761,6 +793,7 @@ class _ProductFormState extends State<_ProductForm> {
       // Written under both keys so the customer app works whichever it reads.
       'name': name,
       'text': name,
+      'unit': _unit.text.trim(), // pack size, e.g. 500 g
       'price': _price.text.trim(), // kept as String (customer app strips non-digits)
       'image': _image.text.trim(),
       'description': _desc.text.trim(),
@@ -889,6 +922,13 @@ class _ProductFormState extends State<_ProductForm> {
                 validator: (v) => (v ?? '').trim().isEmpty
                     ? 'Enter the product name'
                     : null,
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _unit,
+                decoration: _dec('Quantity / pack size',
+                    icon: Icons.scale_outlined,
+                    hint: 'e.g. 500 g, 1 L, 6 pcs'),
               ),
               const SizedBox(height: 14),
               TextFormField(
