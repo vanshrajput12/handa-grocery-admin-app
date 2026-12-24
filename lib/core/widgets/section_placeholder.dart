@@ -71,8 +71,10 @@ class SectionPlaceholder extends StatelessWidget {
 
                 // "Coming soon" pill
                 Container(
-                  padding:
-                  const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 6,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.softOrange,
                     borderRadius: BorderRadius.circular(20),
@@ -80,8 +82,11 @@ class SectionPlaceholder extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.construction_rounded,
-                          size: 14, color: AppColors.orange),
+                      const Icon(
+                        Icons.construction_rounded,
+                        size: 14,
+                        color: AppColors.orange,
+                      ),
                       const SizedBox(width: 6),
                       Text(
                         'Coming soon',

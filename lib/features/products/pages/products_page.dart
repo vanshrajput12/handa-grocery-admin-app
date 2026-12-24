@@ -39,10 +39,9 @@ class _ProductsPageState extends State<ProductsPage> {
   Future<void> _seedDefaultCategories() async {
     for (final c in _defaultCategories) {
       try {
-        await _db
-            .collection('categories')
-            .doc(c)
-            .set({'name': c}, SetOptions(merge: true));
+        await _db.collection('categories').doc(c).set({
+          'name': c,
+        }, SetOptions(merge: true));
       } catch (_) {}
     }
     if (mounted) {
@@ -195,10 +194,7 @@ class _ProductsPageState extends State<ProductsPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _Header(
-                onAdd: () => _openForm(categories),
-                onImport: _importCsv,
-              ),
+              _Header(onAdd: () => _openForm(categories), onImport: _importCsv),
               const SizedBox(height: 18),
               SizedBox(
                 height: 40,
@@ -222,8 +218,9 @@ class _ProductsPageState extends State<ProductsPage> {
                           color: selected ? AppColors.green : Colors.white,
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(
-                            color:
-                            selected ? AppColors.green : AppColors.border,
+                            color: selected
+                                ? AppColors.green
+                                : AppColors.border,
                           ),
                         ),
                         child: Text(
@@ -231,8 +228,7 @@ class _ProductsPageState extends State<ProductsPage> {
                           style: GoogleFonts.poppins(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
-                            color:
-                            selected ? Colors.white : AppColors.darkText,
+                            color: selected ? Colors.white : AppColors.darkText,
                           ),
                         ),
                       ),
@@ -284,15 +280,17 @@ class _ProductsPageState extends State<ProductsPage> {
         }
 
         final all = snap.data!.docs.toList()
-          ..sort((a, b) => _nameOf(a.data())
-              .toLowerCase()
-              .compareTo(_nameOf(b.data()).toLowerCase()));
+          ..sort(
+            (a, b) => _nameOf(
+              a.data(),
+            ).toLowerCase().compareTo(_nameOf(b.data()).toLowerCase()),
+          );
         final q = _query.toLowerCase();
         final docs = q.isEmpty
             ? all
             : all
-            .where((d) => _nameOf(d.data()).toLowerCase().contains(q))
-            .toList();
+                  .where((d) => _nameOf(d.data()).toLowerCase().contains(q))
+                  .toList();
 
         if (docs.isEmpty) {
           return _Message(
@@ -456,8 +454,9 @@ class _ProductCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shownPrice =
-    price.isEmpty ? '' : (price.startsWith('₹') ? price : '₹$price');
+    final shownPrice = price.isEmpty
+        ? ''
+        : (price.startsWith('₹') ? price : '₹$price');
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -519,7 +518,9 @@ class _ProductCard extends StatelessWidget {
                       Flexible(
                         child: Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 2),
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
                             border: Border.all(color: AppColors.border),
                             borderRadius: BorderRadius.circular(8),
@@ -624,10 +625,10 @@ class _Thumb extends StatelessWidget {
         width: size,
         child: url.startsWith('http')
             ? Image.network(
-          url,
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => _placeholder(),
-        )
+                url,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => _placeholder(),
+              )
             : _placeholder(),
       ),
     );
@@ -751,9 +752,9 @@ class _ProductFormState extends State<_ProductForm> {
     final text = data?.text?.trim() ?? '';
     if (!mounted) return;
     if (text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Clipboard is empty')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Clipboard is empty')));
       return;
     }
     setState(() {
@@ -764,29 +765,33 @@ class _ProductFormState extends State<_ProductForm> {
     });
   }
 
-  InputDecoration _dec(String label,
-      {IconData? icon, String? hint, Widget? suffix}) =>
-      InputDecoration(
-        labelText: label,
-        hintText: hint,
-        suffixIcon: suffix,
-        prefixIcon: icon == null ? null : Icon(icon, size: 20),
-        labelStyle: GoogleFonts.poppins(fontSize: 13),
-        filled: true,
-        fillColor: AppColors.background,
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide.none,
-        ),
-      );
+  InputDecoration _dec(
+    String label, {
+    IconData? icon,
+    String? hint,
+    Widget? suffix,
+  }) => InputDecoration(
+    labelText: label,
+    hintText: hint,
+    suffixIcon: suffix,
+    prefixIcon: icon == null ? null : Icon(icon, size: 20),
+    labelStyle: GoogleFonts.poppins(fontSize: 13),
+    filled: true,
+    fillColor: AppColors.background,
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide.none,
+    ),
+  );
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
 
     final db = FirebaseFirestore.instance;
-    final category =
-    _category == _newKey ? _newCategory.text.trim() : _category;
+    final category = _category == _newKey
+        ? _newCategory.text.trim()
+        : _category;
     final name = _name.text.trim();
 
     final data = <String, dynamic>{
@@ -794,7 +799,8 @@ class _ProductFormState extends State<_ProductForm> {
       'name': name,
       'text': name,
       'unit': _unit.text.trim(), // pack size, e.g. 500 g
-      'price': _price.text.trim(), // kept as String (customer app strips non-digits)
+      'price': _price.text
+          .trim(), // kept as String (customer app strips non-digits)
       'image': _image.text.trim(),
       'description': _desc.text.trim(),
       'updatedAt': FieldValue.serverTimestamp(),
@@ -805,10 +811,9 @@ class _ProductFormState extends State<_ProductForm> {
     // name is listed in `categories`. It also makes the category show as a
     // chip in the admin panel and the customer app.
     try {
-      await db
-          .collection('categories')
-          .doc(category)
-          .set({'name': category}, SetOptions(merge: true));
+      await db.collection('categories').doc(category).set({
+        'name': category,
+      }, SetOptions(merge: true));
     } catch (_) {
       // If this fails the product write below fails too and shows the error.
     }
@@ -817,9 +822,10 @@ class _ProductFormState extends State<_ProductForm> {
       if (_isEdit) {
         await widget.doc!.reference.update(data);
       } else {
-        await db
-            .collection(category)
-            .add({...data, 'createdAt': FieldValue.serverTimestamp()});
+        await db.collection(category).add({
+          ...data,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
       }
     } catch (e) {
       if (!mounted) return;
@@ -848,8 +854,9 @@ class _ProductFormState extends State<_ProductForm> {
     final items = {...widget.categories, if (_isEdit) _category}.toList();
 
     return Padding(
-      padding:
-      EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
         child: Form(
@@ -884,7 +891,7 @@ class _ProductFormState extends State<_ProductForm> {
                 borderRadius: BorderRadius.circular(14),
                 items: [
                   ...items.map(
-                        (c) => DropdownMenuItem(value: c, child: Text(c)),
+                    (c) => DropdownMenuItem(value: c, child: Text(c)),
                   ),
                   if (!_isEdit)
                     const DropdownMenuItem(
@@ -900,9 +907,11 @@ class _ProductFormState extends State<_ProductForm> {
                 const SizedBox(height: 14),
                 TextFormField(
                   controller: _newCategory,
-                  decoration: _dec('New category name',
-                      icon: Icons.add_circle_outline_rounded,
-                      hint: 'e.g. Dairy'),
+                  decoration: _dec(
+                    'New category name',
+                    icon: Icons.add_circle_outline_rounded,
+                    hint: 'e.g. Dairy',
+                  ),
                   validator: (v) {
                     final t = (v ?? '').trim();
                     if (t.isEmpty) return 'Enter a category name';
@@ -917,26 +926,33 @@ class _ProductFormState extends State<_ProductForm> {
               TextFormField(
                 controller: _name,
                 textCapitalization: TextCapitalization.words,
-                decoration:
-                _dec('Product name', icon: Icons.shopping_basket_outlined),
-                validator: (v) => (v ?? '').trim().isEmpty
-                    ? 'Enter the product name'
-                    : null,
+                decoration: _dec(
+                  'Product name',
+                  icon: Icons.shopping_basket_outlined,
+                ),
+                validator: (v) =>
+                    (v ?? '').trim().isEmpty ? 'Enter the product name' : null,
               ),
               const SizedBox(height: 14),
               TextFormField(
                 controller: _unit,
-                decoration: _dec('Quantity / pack size',
-                    icon: Icons.scale_outlined,
-                    hint: 'e.g. 500 g, 1 L, 6 pcs'),
+                decoration: _dec(
+                  'Quantity / pack size',
+                  icon: Icons.scale_outlined,
+                  hint: 'e.g. 500 g, 1 L, 6 pcs',
+                ),
               ),
               const SizedBox(height: 14),
               TextFormField(
                 controller: _price,
-                keyboardType:
-                const TextInputType.numberWithOptions(decimal: true),
-                decoration: _dec('Price (₹)',
-                    icon: Icons.currency_rupee_rounded, hint: 'e.g. 150'),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: _dec(
+                  'Price (₹)',
+                  icon: Icons.currency_rupee_rounded,
+                  hint: 'e.g. 150',
+                ),
                 validator: (v) {
                   final t = (v ?? '').trim();
                   if (t.isEmpty) return 'Enter the price';
@@ -969,8 +985,11 @@ class _ProductFormState extends State<_ProductForm> {
                         ),
                       IconButton(
                         tooltip: 'Paste',
-                        icon: const Icon(Icons.content_paste_rounded,
-                            size: 20, color: AppColors.green),
+                        icon: const Icon(
+                          Icons.content_paste_rounded,
+                          size: 20,
+                          color: AppColors.green,
+                        ),
                         onPressed: _pasteImageUrl,
                       ),
                     ],
@@ -987,8 +1006,10 @@ class _ProductFormState extends State<_ProductForm> {
                 maxLines: 4,
                 minLines: 3,
                 textCapitalization: TextCapitalization.sentences,
-                decoration: _dec('Description',
-                    hint: 'Short description shown in the customer app'),
+                decoration: _dec(
+                  'Description',
+                  hint: 'Short description shown in the customer app',
+                ),
               ),
               const SizedBox(height: 22),
               Row(
@@ -1006,13 +1027,13 @@ class _ProductFormState extends State<_ProductForm> {
                       onPressed: _saving ? null : _save,
                       child: _saving
                           ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.4,
-                          color: Colors.white,
-                        ),
-                      )
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.4,
+                                color: Colors.white,
+                              ),
+                            )
                           : Text(_isEdit ? 'Save changes' : 'Add product'),
                     ),
                   ),
