@@ -5,11 +5,27 @@ import 'package:csv/csv.dart';
 
 import '../models/product_model.dart';
 
+/// How a stock change is applied.
+enum StockMode { add, reduce, set }
+
+/// Thrown when a stock change is not allowed. The message is shown to admin.
+class StockUpdateException implements Exception {
+  const StockUpdateException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 class ProductService {
   ProductService({FirebaseFirestore? firestore})
       : _db = firestore ?? FirebaseFirestore.instance;
 
   final FirebaseFirestore _db;
+
+  /// Largest stock number the admin can enter (guards against typos).
+  static const int maxStock = 100000;
 
   // Watch all categories.
   Stream<List<String>> watchCategories() {
@@ -71,11 +87,105 @@ class ProductService {
     return _db.collection(product.category).doc(product.id).delete();
   }
 
+  // ============================================================
+  // STOCK
+  //
+  // Runs in a transaction, so it can never clash with a customer order
+  // placed at the same moment. Returns the new stock.
+  // ============================================================
+
+  Future<int> updateStock({
+    required DocumentReference<Map<String, dynamic>> reference,
+    required StockMode mode,
+    required int amount,
+  }) async {
+    if (amount < 0) {
+      throw const StockUpdateException('Enter zero or a positive number.');
+    }
+
+    if (amount > maxStock) {
+      throw const StockUpdateException(
+        'That number is too large. The maximum is $maxStock.',
+      );
+    }
+
+    if (mode != StockMode.set && amount == 0) {
+      throw const StockUpdateException('Enter a number greater than zero.');
+    }
+
+    String? problem;
+    int result = 0;
+
+    await _db.runTransaction((transaction) async {
+      problem = null;
+
+      final snapshot = await transaction.get(reference);
+      final Map<String, dynamic>? data = snapshot.data();
+
+      if (!snapshot.exists || data == null) {
+        problem = 'This product no longer exists.';
+        return;
+      }
+
+      final dynamic raw = data['stockQuantity'];
+      final int? current = raw is num ? raw.toInt() : null;
+
+      int next;
+
+      switch (mode) {
+        case StockMode.add:
+          next = (current ?? 0) + amount;
+          break;
+
+        case StockMode.reduce:
+          if (current == null) {
+            problem = 'Stock is not set yet. Use "Set exact" first.';
+            return;
+          }
+          if (amount > current) {
+            problem = 'You can reduce by at most $current (the current stock).';
+            return;
+          }
+          next = current - amount;
+          break;
+
+        case StockMode.set:
+          next = amount;
+          break;
+      }
+
+      if (next < 0) {
+        problem = 'Stock cannot be negative.';
+        return;
+      }
+
+      if (next > maxStock) {
+        problem = 'Stock cannot be more than $maxStock.';
+        return;
+      }
+
+      transaction.update(reference, {
+        'stockQuantity': next,
+        // Availability follows the stock: zero = unavailable.
+        'isAvailable': next > 0,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      result = next;
+    });
+
+    final String? failure = problem;
+    if (failure != null) throw StockUpdateException(failure);
+
+    return result;
+  }
+
   // IMPORT PRODUCTS FROM CSV
   //
   // Safe to run many times: a product that already exists (same category +
   // same name, ignoring capital letters and extra spaces) is UPDATED, never
   // added a second time. An image you already set by hand is kept.
+  // Stock is never touched by the import.
   Future<int> importProductsFromCsv(List<int> bytes) async {
     final csvString = utf8.decode(bytes, allowMalformed: true);
 

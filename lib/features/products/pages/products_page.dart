@@ -12,10 +12,19 @@ import '../../../services/product_service.dart';
 /// and appears automatically.
 const _defaultCategories = ['Rice', 'Snacks'];
 
+// Darker orange for text on white (AppColors.orange is for fills).
+const Color _orangeDark = Color(0xFFC25E00);
+
 typedef _Doc = QueryDocumentSnapshot<Map<String, dynamic>>;
 
 String _nameOf(Map<String, dynamic> d) =>
     (d['name'] ?? d['text'] ?? '').toString();
+
+/// null = stock is not set for this product.
+int? _stockOf(Map<String, dynamic> d) {
+  final dynamic value = d['stockQuantity'];
+  return value is num ? value.toInt() : null;
+}
 
 class ProductsPage extends StatefulWidget {
   const ProductsPage({super.key});
@@ -93,6 +102,22 @@ class _ProductsPageState extends State<ProductsPage> {
         _useCategory(saved);
       });
     }
+  }
+
+  Future<void> _openStock(_Doc doc) async {
+    final d = doc.data();
+
+    final String? message = await showDialog<String>(
+      context: context,
+      builder: (_) => _StockDialog(
+        service: _service,
+        reference: doc.reference,
+        name: _nameOf(d),
+        current: _stockOf(d),
+      ),
+    );
+
+    if (message != null && mounted) _toast(message);
   }
 
   Future<void> _delete(_Doc doc) async {
@@ -281,7 +306,7 @@ class _ProductsPageState extends State<ProductsPage> {
 
         final all = snap.data!.docs.toList()
           ..sort(
-            (a, b) => _nameOf(
+                (a, b) => _nameOf(
               a.data(),
             ).toLowerCase().compareTo(_nameOf(b.data()).toLowerCase()),
           );
@@ -289,8 +314,8 @@ class _ProductsPageState extends State<ProductsPage> {
         final docs = q.isEmpty
             ? all
             : all
-                  .where((d) => _nameOf(d.data()).toLowerCase().contains(q))
-                  .toList();
+            .where((d) => _nameOf(d.data()).toLowerCase().contains(q))
+            .toList();
 
         if (docs.isEmpty) {
           return _Message(
@@ -322,7 +347,7 @@ class _ProductsPageState extends State<ProductsPage> {
                 padding: const EdgeInsets.only(bottom: 28),
                 gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                   maxCrossAxisExtent: 560,
-                  mainAxisExtent: 132,
+                  mainAxisExtent: 160,
                   crossAxisSpacing: 14,
                   mainAxisSpacing: 14,
                 ),
@@ -336,6 +361,9 @@ class _ProductsPageState extends State<ProductsPage> {
                     unit: (d['unit'] ?? '').toString(),
                     description: (d['description'] ?? '').toString(),
                     image: (d['image'] ?? '').toString(),
+                    stock: _stockOf(d),
+                    available: d['isAvailable'] != false,
+                    onStock: () => _openStock(doc),
                     onEdit: () => _openForm(categories, doc: doc),
                     onDelete: () => _delete(doc),
                   );
@@ -387,7 +415,7 @@ class _Header extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  'Add, edit and remove store items',
+                  'Add, edit, restock and remove store items',
                   style: GoogleFonts.poppins(
                     fontSize: 12.5,
                     color: Colors.white70,
@@ -440,6 +468,9 @@ class _ProductCard extends StatelessWidget {
     required this.unit,
     required this.description,
     required this.image,
+    required this.stock,
+    required this.available,
+    required this.onStock,
     required this.onEdit,
     required this.onDelete,
   });
@@ -449,6 +480,11 @@ class _ProductCard extends StatelessWidget {
   final String unit;
   final String description;
   final String image;
+
+  /// null = stock not set
+  final int? stock;
+  final bool available;
+  final VoidCallback onStock;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
@@ -539,6 +575,31 @@ class _ProductCard extends StatelessWidget {
                     ],
                   ],
                 ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Flexible(
+                      child: _StockBadge(stock: stock, available: available),
+                    ),
+                    const SizedBox(width: 6),
+                    TextButton(
+                      onPressed: onStock,
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.green,
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        minimumSize: const Size(0, 28),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: Text(
+                        'Update stock',
+                        style: GoogleFonts.poppins(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -561,6 +622,67 @@ class _ProductCard extends StatelessWidget {
                 onTap: onDelete,
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// In stock (N) / Out of stock / Stock not set
+class _StockBadge extends StatelessWidget {
+  const _StockBadge({required this.stock, required this.available});
+
+  /// null = stock not set
+  final int? stock;
+  final bool available;
+
+  @override
+  Widget build(BuildContext context) {
+    final String label;
+    final Color background;
+    final Color foreground;
+    final IconData icon;
+
+    if (stock == null) {
+      label = 'Stock not set';
+      background = AppColors.background;
+      foreground = AppColors.mutedText;
+      icon = Icons.help_outline_rounded;
+    } else if (stock! <= 0 || !available) {
+      label = 'Out of stock';
+      background = AppColors.orange.withValues(alpha: 0.14);
+      foreground = _orangeDark;
+      icon = Icons.remove_shopping_cart_outlined;
+    } else {
+      label = 'In stock: $stock';
+      background = AppColors.softGreen;
+      foreground = AppColors.deepGreen;
+      icon = Icons.inventory_2_outlined;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: foreground),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.poppins(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: foreground,
+              ),
+            ),
           ),
         ],
       ),
@@ -625,10 +747,10 @@ class _Thumb extends StatelessWidget {
         width: size,
         child: url.startsWith('http')
             ? Image.network(
-                url,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => _placeholder(),
-              )
+          url,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => _placeholder(),
+        )
             : _placeholder(),
       ),
     );
@@ -691,6 +813,303 @@ class _Message extends StatelessWidget {
   }
 }
 
+// ───────────────────────── Stock dialog ─────────────────────────
+
+/// Add / reduce / set the stock of one product. Pops with a success message.
+class _StockDialog extends StatefulWidget {
+  const _StockDialog({
+    required this.service,
+    required this.reference,
+    required this.name,
+    required this.current,
+  });
+
+  final ProductService service;
+  final DocumentReference<Map<String, dynamic>> reference;
+  final String name;
+
+  /// null = stock not set yet
+  final int? current;
+
+  @override
+  State<_StockDialog> createState() => _StockDialogState();
+}
+
+class _StockDialogState extends State<_StockDialog> {
+  final TextEditingController _amount = TextEditingController();
+
+  late StockMode _mode;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    // With no stock set yet, the only sensible choice is to set a number.
+    _mode = widget.current == null ? StockMode.set : StockMode.add;
+  }
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  int? get _entered => int.tryParse(_amount.text.trim());
+
+  /// The stock after this change, or null while the number is not valid.
+  int? get _preview {
+    final int? n = _entered;
+    if (n == null) return null;
+
+    final int? current = widget.current;
+
+    switch (_mode) {
+      case StockMode.add:
+        return (current ?? 0) + n;
+      case StockMode.reduce:
+        return current == null ? null : current - n;
+      case StockMode.set:
+        return n;
+    }
+  }
+
+  String? _validate() {
+    final String text = _amount.text.trim();
+
+    if (text.isEmpty) return 'Enter a number';
+
+    final int? n = int.tryParse(text);
+    if (n == null) return 'Numbers only';
+    if (n < 0) return 'Cannot be negative';
+    if (n > ProductService.maxStock) {
+      return 'Maximum is ${ProductService.maxStock}';
+    }
+    if (_mode != StockMode.set && n == 0) return 'Enter more than zero';
+
+    if (_mode == StockMode.reduce) {
+      final int current = widget.current ?? 0;
+      if (n > current) return 'Only $current in stock';
+    }
+
+    return null;
+  }
+
+  Future<void> _submit() async {
+    final String? problem = _validate();
+
+    if (problem != null) {
+      setState(() => _error = problem);
+      return;
+    }
+
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+
+    try {
+      final int newStock = await widget.service.updateStock(
+        reference: widget.reference,
+        mode: _mode,
+        amount: _entered!,
+      );
+
+      if (!mounted) return;
+
+      Navigator.pop(
+        context,
+        newStock == 0
+            ? '${widget.name} is now out of stock'
+            : 'Stock updated: ${widget.name} now has $newStock',
+      );
+    } on StockUpdateException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = e.message;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = 'Could not update the stock. Please try again.';
+      });
+    }
+  }
+
+  Widget _modeChip(StockMode mode, String label) {
+    final bool selected = _mode == mode;
+
+    return ChoiceChip(
+      label: Text(
+        label,
+        style: GoogleFonts.poppins(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: selected ? Colors.white : AppColors.darkText,
+        ),
+      ),
+      selected: selected,
+      selectedColor: AppColors.green,
+      backgroundColor: AppColors.background,
+      showCheckmark: false,
+      side: BorderSide(color: selected ? AppColors.green : AppColors.border),
+      onSelected: _busy
+          ? null
+          : (_) => setState(() {
+        _mode = mode;
+        _error = null;
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final int? current = widget.current;
+    final int? preview = _preview;
+
+    final OutlineInputBorder border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: const BorderSide(color: AppColors.border),
+    );
+
+    return AlertDialog(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      title: Text(
+        'Update stock',
+        style: GoogleFonts.poppins(
+          fontWeight: FontWeight.w700,
+          color: AppColors.darkText,
+        ),
+      ),
+      content: SizedBox(
+        width: 380,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.poppins(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppColors.darkText,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              current == null
+                  ? 'Stock is not set yet'
+                  : 'Current stock: $current',
+              style: GoogleFonts.poppins(
+                fontSize: 12.5,
+                color: AppColors.mutedText,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (current != null) _modeChip(StockMode.add, 'Add stock'),
+                if (current != null) _modeChip(StockMode.reduce, 'Reduce'),
+                _modeChip(StockMode.set, 'Set exact'),
+              ],
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _amount,
+              enabled: !_busy,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              maxLength: 6,
+              onChanged: (_) => setState(() => _error = null),
+              onSubmitted: (_) => _submit(),
+              style: GoogleFonts.poppins(fontSize: 14),
+              decoration: InputDecoration(
+                labelText: switch (_mode) {
+                  StockMode.add => 'Units to add',
+                  StockMode.reduce => 'Units to remove',
+                  StockMode.set => 'New stock',
+                },
+                errorText: _error,
+                counterText: '',
+                filled: true,
+                fillColor: AppColors.background,
+                border: border,
+                enabledBorder: border,
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide:
+                  const BorderSide(color: AppColors.green, width: 1.4),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              preview == null
+                  ? 'New stock: -'
+                  : (preview < 0
+                  ? 'Not possible: stock cannot go below zero'
+                  : 'New stock will be $preview'
+                  '${preview == 0 ? ' (out of stock)' : ''}'),
+              style: GoogleFonts.poppins(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: (preview != null && preview < 0)
+                    ? _orangeDark
+                    : AppColors.deepGreen,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.pop(context),
+          child: Text(
+            'Cancel',
+            style: GoogleFonts.poppins(
+              fontWeight: FontWeight.w600,
+              color: AppColors.green,
+            ),
+          ),
+        ),
+        ElevatedButton(
+          onPressed: _busy ? null : _submit,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.green,
+            foregroundColor: Colors.white,
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          child: _busy
+              ? const SizedBox(
+            height: 18,
+            width: 18,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.2,
+              color: Colors.white,
+            ),
+          )
+              : Text(
+            'Update',
+            style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 // ───────────────────────── Add / Edit form ─────────────────────────
 
 class _ProductForm extends StatefulWidget {
@@ -717,6 +1136,7 @@ class _ProductFormState extends State<_ProductForm> {
   late final TextEditingController _price;
   late final TextEditingController _image;
   late final TextEditingController _desc;
+  final _stock = TextEditingController();
   final _newCategory = TextEditingController();
 
   late String _category;
@@ -743,6 +1163,7 @@ class _ProductFormState extends State<_ProductForm> {
     _price.dispose();
     _image.dispose();
     _desc.dispose();
+    _stock.dispose();
     _newCategory.dispose();
     super.dispose();
   }
@@ -766,11 +1187,11 @@ class _ProductFormState extends State<_ProductForm> {
   }
 
   InputDecoration _dec(
-    String label, {
-    IconData? icon,
-    String? hint,
-    Widget? suffix,
-  }) => InputDecoration(
+      String label, {
+        IconData? icon,
+        String? hint,
+        Widget? suffix,
+      }) => InputDecoration(
     labelText: label,
     hintText: hint,
     suffixIcon: suffix,
@@ -805,6 +1226,15 @@ class _ProductFormState extends State<_ProductForm> {
       'description': _desc.text.trim(),
       'updatedAt': FieldValue.serverTimestamp(),
     };
+
+    // A NEW product starts with the stock typed in the form. An existing
+    // product's stock is changed only with "Update stock", so a form that
+    // was opened earlier can never overwrite a customer's purchase.
+    if (!_isEdit) {
+      final int opening = int.parse(_stock.text.trim());
+      data['stockQuantity'] = opening;
+      data['isAvailable'] = opening > 0;
+    }
 
     // The category document must exist BEFORE the product is saved, because
     // the Firestore rules only allow writes to a product collection whose
@@ -846,6 +1276,73 @@ class _ProductFormState extends State<_ProductForm> {
         content: Text(_isEdit ? 'Product updated' : 'Product added'),
         backgroundColor: AppColors.deepGreen,
       ),
+    );
+  }
+
+  /// Live stock of the product being edited, with an Update stock button.
+  Widget _stockEditor() {
+    final _Doc doc = widget.doc!;
+
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: doc.reference.snapshots(),
+      builder: (context, snapshot) {
+        final Map<String, dynamic> d = snapshot.data?.data() ?? doc.data();
+
+        return Container(
+          padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+          decoration: BoxDecoration(
+            color: AppColors.background,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.inventory_2_outlined,
+                size: 20,
+                color: AppColors.green,
+              ),
+              const SizedBox(width: 10),
+              Flexible(
+                child: _StockBadge(
+                  stock: _stockOf(d),
+                  available: d['isAvailable'] != false,
+                ),
+              ),
+              const Spacer(),
+              TextButton(
+                onPressed: () async {
+                  final String? message = await showDialog<String>(
+                    context: context,
+                    builder: (_) => _StockDialog(
+                      service: ProductService(),
+                      reference: doc.reference,
+                      name: _nameOf(d),
+                      current: _stockOf(d),
+                    ),
+                  );
+
+                  if (message != null && mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(message),
+                        backgroundColor: AppColors.deepGreen,
+                      ),
+                    );
+                  }
+                },
+                child: Text(
+                  'Update stock',
+                  style: GoogleFonts.poppins(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.green,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -891,7 +1388,7 @@ class _ProductFormState extends State<_ProductForm> {
                 borderRadius: BorderRadius.circular(14),
                 items: [
                   ...items.map(
-                    (c) => DropdownMenuItem(value: c, child: Text(c)),
+                        (c) => DropdownMenuItem(value: c, child: Text(c)),
                   ),
                   if (!_isEdit)
                     const DropdownMenuItem(
@@ -931,7 +1428,7 @@ class _ProductFormState extends State<_ProductForm> {
                   icon: Icons.shopping_basket_outlined,
                 ),
                 validator: (v) =>
-                    (v ?? '').trim().isEmpty ? 'Enter the product name' : null,
+                (v ?? '').trim().isEmpty ? 'Enter the product name' : null,
               ),
               const SizedBox(height: 14),
               TextFormField(
@@ -962,6 +1459,35 @@ class _ProductFormState extends State<_ProductForm> {
                   return null;
                 },
               ),
+              const SizedBox(height: 14),
+
+              // STOCK: typed when adding, managed with the dialog when editing
+              if (_isEdit)
+                _stockEditor()
+              else
+                TextFormField(
+                  controller: _stock,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  maxLength: 6,
+                  decoration: _dec(
+                    'Opening stock (units)',
+                    icon: Icons.inventory_2_outlined,
+                    hint: 'e.g. 50',
+                  ).copyWith(counterText: ''),
+                  validator: (v) {
+                    final t = (v ?? '').trim();
+                    if (t.isEmpty) return 'Enter the opening stock (0 if none)';
+
+                    final int? n = int.tryParse(t);
+                    if (n == null) return 'Numbers only';
+                    if (n > ProductService.maxStock) {
+                      return 'Maximum is ${ProductService.maxStock}';
+                    }
+                    return null;
+                  },
+                ),
+
               const SizedBox(height: 14),
               TextFormField(
                 controller: _image,
@@ -1027,13 +1553,13 @@ class _ProductFormState extends State<_ProductForm> {
                       onPressed: _saving ? null : _save,
                       child: _saving
                           ? const SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.4,
-                                color: Colors.white,
-                              ),
-                            )
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.4,
+                          color: Colors.white,
+                        ),
+                      )
                           : Text(_isEdit ? 'Save changes' : 'Add product'),
                     ),
                   ),
