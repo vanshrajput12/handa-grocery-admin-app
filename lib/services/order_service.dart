@@ -10,54 +10,86 @@ class OrderUpdateException implements Exception {
   String toString() => message;
 }
 
-/// The allowed order lifecycle. Status names match what is already stored
-/// in Firestore, so existing orders keep working.
+/// The order lifecycle, shared by every screen:
+///
+///   Order Placed (pending) -> Confirmed -> Preparing -> Out for Delivery
+///   -> Delivered, and Cancelled at any point before delivery.
+///
+/// An order can only move forward. Delivered and Cancelled are final.
 class OrderFlow {
   const OrderFlow._();
 
-  static const String cancelled = 'Cancelled';
+  static const String placed = 'Order Placed';
+  static const String confirmed = 'Confirmed';
+  static const String preparing = 'Preparing';
   static const String outForDelivery = 'Out for Delivery';
+  static const String delivered = 'Delivered';
+  static const String cancelled = 'Cancelled';
 
+  /// Older orders may still carry this value. It is no longer offered to the
+  /// admin and is treated like "Preparing".
+  static const String legacyReadyForPickup = 'Ready for Pickup';
+
+  /// The statuses an admin can choose, in order.
   static const List<String> forwardSteps = [
-    'Order Placed',
-    'Confirmed',
-    'Preparing',
-    'Ready for Pickup',
-    'Out for Delivery',
-    'Delivered',
+    placed,
+    confirmed,
+    preparing,
+    outForDelivery,
+    delivered,
   ];
 
+  /// Position in the flow. -1 for an unknown value.
+  static int rankOf(String status) {
+    switch (status) {
+      case placed:
+        return 0;
+      case confirmed:
+        return 1;
+      case preparing:
+      case legacyReadyForPickup:
+        return 2;
+      case outForDelivery:
+        return 3;
+      case delivered:
+        return 4;
+      default:
+        return -1;
+    }
+  }
+
   static bool isFinal(String status) =>
-      status == 'Delivered' || status == cancelled;
+      status == delivered || status == cancelled;
 
   /// Statuses an order may move to from [current] (empty when final).
   static List<String> allowedNext(String current) {
     if (isFinal(current)) return const [];
 
-    final int index = forwardSteps.indexOf(current);
-    final List<String> next = index == -1
-        ? List<String>.from(forwardSteps)
-        : forwardSteps.sublist(index + 1);
+    final int found = rankOf(current);
+    final int rank = found < 0 ? 0 : found;
 
-    return [...next, cancelled];
+    return [
+      ...forwardSteps.where((status) => rankOf(status) > rank),
+      cancelled,
+    ];
   }
 
   /// Key used inside the statusTimes map (no spaces, safe as a field path).
   static String timeKey(String status) {
     switch (status) {
-      case 'Order Placed':
+      case placed:
         return 'placed';
-      case 'Confirmed':
+      case confirmed:
         return 'confirmed';
-      case 'Preparing':
+      case preparing:
         return 'preparing';
-      case 'Ready for Pickup':
+      case legacyReadyForPickup:
         return 'readyForPickup';
-      case 'Out for Delivery':
+      case outForDelivery:
         return 'outForDelivery';
-      case 'Delivered':
+      case delivered:
         return 'delivered';
-      case 'Cancelled':
+      case cancelled:
         return 'cancelled';
       default:
         return status.replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
@@ -117,7 +149,8 @@ class OrderService {
         throw const OrderUpdateException('This order no longer exists.');
       }
 
-      final String current = (data['orderStatus'] ?? 'Order Placed').toString();
+      final String current =
+      (data['orderStatus'] ?? OrderFlow.placed).toString();
 
       if (current == status) return;
 
@@ -182,7 +215,7 @@ class OrderService {
       final String status = (data['orderStatus'] ?? '').toString();
       final String payment = (data['paymentStatus'] ?? '').toString();
 
-      if (status != 'Delivered') {
+      if (status != OrderFlow.delivered) {
         throw const OrderUpdateException(
           'Cash can only be marked as received after the order is delivered.',
         );
