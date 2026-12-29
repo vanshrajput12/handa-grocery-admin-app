@@ -139,11 +139,11 @@ class OrderService {
   /// the customer (cancel) or another admin a moment ago is never overwritten.
   /// Cancelling also returns the stock the order was holding, exactly once.
   Future<void> updateOrderStatus(
-      Map<String, dynamic> order,
-      String status, {
-        Map<String, String>? deliveryPartner,
-        String? cancelReason,
-      }) async {
+    Map<String, dynamic> order,
+    String status, {
+    Map<String, String>? deliveryPartner,
+    String? cancelReason,
+  }) async {
     final reference = order['_reference'];
 
     if (reference is! DocumentReference<Map<String, dynamic>>) {
@@ -158,8 +158,8 @@ class OrderService {
         throw const OrderUpdateException('This order no longer exists.');
       }
 
-      final String current =
-      (data['orderStatus'] ?? OrderFlow.placed).toString();
+      final String current = (data['orderStatus'] ?? OrderFlow.placed)
+          .toString();
 
       if (current == status) return;
 
@@ -195,7 +195,7 @@ class OrderService {
         'orderStatus': status,
         'updatedAt': FieldValue.serverTimestamp(),
         'statusTimes.${OrderFlow.timeKey(status)}':
-        FieldValue.serverTimestamp(),
+            FieldValue.serverTimestamp(),
       };
 
       if (status == OrderFlow.cancelled) {
@@ -225,10 +225,10 @@ class OrderService {
   /// or no longer track stock are skipped. Orders placed before reservations
   /// existed have no record, so nothing is returned for them.
   Future<List<_Release>> _collectReleases(
-      Transaction transaction,
-      String orderId,
-      Map<String, dynamic> orderData,
-      ) async {
+    Transaction transaction,
+    String orderId,
+    Map<String, dynamic> orderData,
+  ) async {
     final dynamic rawLines = orderData['stockLines'];
 
     if (rawLines is! Map) return <_Release>[];
@@ -251,11 +251,12 @@ class OrderService {
         continue;
       }
 
-      final DocumentReference<Map<String, dynamic>> reference =
-      _db.collection(category).doc(productId);
+      final DocumentReference<Map<String, dynamic>> reference = _db
+          .collection(category)
+          .doc(productId);
 
-      final DocumentSnapshot<Map<String, dynamic>> snapshot =
-      await transaction.get(reference);
+      final DocumentSnapshot<Map<String, dynamic>> snapshot = await transaction
+          .get(reference);
 
       final Map<String, dynamic>? product = snapshot.data();
 
