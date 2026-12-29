@@ -97,6 +97,14 @@ class OrderFlow {
   }
 }
 
+/// Units of a cancelled order that go back on the shelf.
+class _Release {
+  const _Release(this.reference, this.newStock);
+
+  final DocumentReference<Map<String, dynamic>> reference;
+  final int newStock;
+}
+
 class OrderService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
 
@@ -129,6 +137,7 @@ class OrderService {
   ///
   /// The current status is re-read inside a transaction, so a change made by
   /// the customer (cancel) or another admin a moment ago is never overwritten.
+  /// Cancelling also returns the stock the order was holding, exactly once.
   Future<void> updateOrderStatus(
       Map<String, dynamic> order,
       String status, {
@@ -166,6 +175,22 @@ class OrderService {
         );
       }
 
+      // All reads first...
+      final List<_Release> releases = status == OrderFlow.cancelled
+          ? await _collectReleases(transaction, reference.id, data)
+          : <_Release>[];
+
+      // ...then all writes.
+      for (final _Release release in releases) {
+        transaction.update(release.reference, {
+          'stockQuantity': release.newStock,
+          'isAvailable': release.newStock > 0,
+          'updatedAt': FieldValue.serverTimestamp(),
+          'lastOrderId': reference.id,
+          'reservations.${reference.id}': FieldValue.delete(),
+        });
+      }
+
       final Map<String, dynamic> updates = {
         'orderStatus': status,
         'updatedAt': FieldValue.serverTimestamp(),
@@ -193,6 +218,61 @@ class OrderService {
 
       transaction.update(reference, updates);
     });
+  }
+
+  /// Works out which products get stock back, from the record each product
+  /// keeps of this order (reservations.<orderId>). Products that were deleted
+  /// or no longer track stock are skipped. Orders placed before reservations
+  /// existed have no record, so nothing is returned for them.
+  Future<List<_Release>> _collectReleases(
+      Transaction transaction,
+      String orderId,
+      Map<String, dynamic> orderData,
+      ) async {
+    final dynamic rawLines = orderData['stockLines'];
+
+    if (rawLines is! Map) return <_Release>[];
+
+    final List<_Release> releases = [];
+
+    for (final dynamic rawKey in rawLines.keys) {
+      final String key = rawKey.toString();
+
+      // Key format: <category>__<productId>. Product IDs never contain "__".
+      final int split = key.lastIndexOf('__');
+      if (split <= 0 || split + 2 >= key.length) continue;
+
+      final String category = key.substring(0, split);
+      final String productId = key.substring(split + 2);
+
+      if (category.contains('/') ||
+          category == 'users' ||
+          category == 'categories') {
+        continue;
+      }
+
+      final DocumentReference<Map<String, dynamic>> reference =
+      _db.collection(category).doc(productId);
+
+      final DocumentSnapshot<Map<String, dynamic>> snapshot =
+      await transaction.get(reference);
+
+      final Map<String, dynamic>? product = snapshot.data();
+
+      if (!snapshot.exists || product == null) continue;
+
+      final dynamic reservations = product['reservations'];
+      if (reservations is! Map) continue;
+
+      final dynamic held = reservations[orderId];
+      final dynamic stock = product['stockQuantity'];
+
+      if (held is! num || held <= 0 || stock is! num) continue;
+
+      releases.add(_Release(reference, stock.toInt() + held.toInt()));
+    }
+
+    return releases;
   }
 
   /// Marks the payment of a delivered order as received (Cash on Delivery).

@@ -8,7 +8,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../services/order_service.dart';
 import '../cubit/orders_cubit.dart';
-import 'order_details_dialog.dart';
+import 'order_detail_dialog_page.dart';
 
 // Darker orange for text on white (AppColors.orange is for fills).
 const Color _orangeDark = Color(0xFFC25E00);
