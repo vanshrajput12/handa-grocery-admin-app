@@ -75,8 +75,18 @@ String _format(DateTime? date) {
   if (date == null) return 'Just now';
 
   const List<String> months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
   ];
 
   final int hour = date.hour > 12
@@ -119,17 +129,18 @@ class _DetailsView extends StatelessWidget {
     // Money. Older orders have no itemsTotal, so it is added up from the items.
     final double itemsSum = items.fold<double>(
       0,
-          (sum, item) => sum + _num(item['totalPrice']),
+      (sum, item) => sum + _num(item['totalPrice']),
     );
-    final double itemsTotal =
-    order['itemsTotal'] != null ? _num(order['itemsTotal']) : itemsSum;
+    final double itemsTotal = order['itemsTotal'] != null
+        ? _num(order['itemsTotal'])
+        : itemsSum;
     final bool hasDelivery = order.containsKey('deliveryCharge');
     final double delivery = _num(order['deliveryCharge']);
     final double total = _num(order['totalAmount']);
 
     // Customer
-    final String name =
-    (address['name'] ?? order['userEmail'] ?? 'Customer').toString();
+    final String name = (address['name'] ?? order['userEmail'] ?? 'Customer')
+        .toString();
     final String phone = (address['phone'] ?? '').toString();
     final String email = (order['userEmail'] ?? '').toString();
     final String fullAddress = [
@@ -179,9 +190,10 @@ class _DetailsView extends StatelessWidget {
       cancelText = reason.isEmpty ? who : '$who\nReason: $reason';
     }
 
-    final String partnerText = [partner['name'], partner['phone']]
-        .where((p) => p != null && p.toString().trim().isNotEmpty)
-        .join('  •  ');
+    final String partnerText = [
+      partner['name'],
+      partner['phone'],
+    ].where((p) => p != null && p.toString().trim().isNotEmpty).join('  •  ');
 
     return Dialog(
       backgroundColor: Colors.white,
@@ -198,7 +210,9 @@ class _DetailsView extends StatelessWidget {
             Container(
               width: double.infinity,
               padding: const EdgeInsets.fromLTRB(22, 16, 10, 16),
-              decoration: const BoxDecoration(gradient: AppColors.brandGradient),
+              decoration: const BoxDecoration(
+                gradient: AppColors.brandGradient,
+              ),
               child: Row(
                 children: [
                   const Icon(Icons.receipt_long_rounded, color: Colors.white),
@@ -299,26 +313,26 @@ class _DetailsView extends StatelessWidget {
                       child: items.isEmpty
                           ? _line('No items found for this order')
                           : Column(
-                        children: [
-                          _itemRow(
-                            'Product',
-                            'Price',
-                            'Qty',
-                            'Total',
-                            header: true,
-                          ),
-                          const Divider(height: 14),
-                          ...items.map(
-                                (item) => _itemRow(
-                              (item['productName'] ?? 'Product')
-                                  .toString(),
-                              _money(_num(item['price'])),
-                              '${_num(item['quantity']).toInt()}',
-                              _money(_num(item['totalPrice'])),
+                              children: [
+                                _itemRow(
+                                  'Product',
+                                  'Price',
+                                  'Qty',
+                                  'Total',
+                                  header: true,
+                                ),
+                                const Divider(height: 14),
+                                ...items.map(
+                                  (item) => _itemRow(
+                                    (item['productName'] ?? 'Product')
+                                        .toString(),
+                                    _money(_num(item['price'])),
+                                    '${_num(item['quantity']).toInt()}',
+                                    _money(_num(item['totalPrice'])),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                        ],
-                      ),
                     ),
 
                     const SizedBox(height: 14),
@@ -338,12 +352,8 @@ class _DetailsView extends StatelessWidget {
                           _pair('Order total', _money(total), strong: true),
                           const SizedBox(height: 8),
                           _pair('Method', method.isEmpty ? '-' : method),
-                          _pair(
-                            'Status',
-                            payment.isEmpty ? '-' : payment,
-                          ),
-                          if (paidAt != null)
-                            _pair('Paid on', _format(paidAt)),
+                          _pair('Status', payment.isEmpty ? '-' : payment),
+                          if (paidAt != null) _pair('Paid on', _format(paidAt)),
                         ],
                       ),
                     ),
@@ -448,12 +458,12 @@ class _DetailsView extends StatelessWidget {
   }
 
   Widget _itemRow(
-      String name,
-      String price,
-      String qty,
-      String total, {
-        bool header = false,
-      }) {
+    String name,
+    String price,
+    String qty,
+    String total, {
+    bool header = false,
+  }) {
     final TextStyle style = GoogleFonts.poppins(
       fontSize: header ? 11.5 : 12.5,
       fontWeight: header ? FontWeight.w700 : FontWeight.w500,
