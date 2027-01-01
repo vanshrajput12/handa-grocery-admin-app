@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -8,6 +9,9 @@ import '../models/product_model.dart';
 /// How a stock change is applied.
 enum StockMode { add, reduce, set }
 
+/// Where a product stands against its minimum stock.
+enum StockLevel { notTracked, ok, low, out }
+
 /// Thrown when a stock change is not allowed. The message is shown to admin.
 class StockUpdateException implements Exception {
   const StockUpdateException(this.message);
@@ -16,6 +20,62 @@ class StockUpdateException implements Exception {
 
   @override
   String toString() => message;
+}
+
+/// Stock rules shared by the admin screens.
+class StockPolicy {
+  const StockPolicy._();
+
+  /// Minimum stock used when a product has none of its own.
+  /// Keep it equal to DEFAULT_MIN_STOCK in the Apps Script.
+  static const int defaultMinStock = 5;
+
+  /// null = stock is not set for this product.
+  static int? stockOf(Map<String, dynamic> data) {
+    final dynamic value = data['stockQuantity'];
+    return value is num ? value.toInt() : null;
+  }
+
+  static bool hasCustomMin(Map<String, dynamic> data) =>
+      data['minStock'] is num && (data['minStock'] as num) >= 0;
+
+  static int minOf(Map<String, dynamic> data) {
+    final dynamic value = data['minStock'];
+
+    if (value is num && value >= 0) return value.toInt();
+
+    return defaultMinStock;
+  }
+
+  static StockLevel levelOf(Map<String, dynamic> data) {
+    final int? stock = stockOf(data);
+
+    if (stock == null) return StockLevel.notTracked;
+    if (stock <= 0 || data['isAvailable'] == false) return StockLevel.out;
+    if (stock <= minOf(data)) return StockLevel.low;
+
+    return StockLevel.ok;
+  }
+
+  /// Level of a stock number against a minimum.
+  static StockLevel levelFor(int stock, int min) {
+    if (stock <= 0) return StockLevel.out;
+    if (stock <= min) return StockLevel.low;
+    return StockLevel.ok;
+  }
+
+  /// The text saved in stockAlertLevel (read by the Apps Script).
+  static String levelName(StockLevel level) {
+    switch (level) {
+      case StockLevel.out:
+        return 'out';
+      case StockLevel.low:
+        return 'low';
+      case StockLevel.ok:
+      case StockLevel.notTracked:
+        return 'ok';
+    }
+  }
 }
 
 class ProductService {
@@ -57,6 +117,83 @@ class ProductService {
           (snap) =>
           snap.docs.map((d) => ProductModel.fromDoc(category, d)).toList(),
     );
+  }
+
+  /// Every product document of every category, live. Emits only once every
+  /// category has delivered its first result, so the first list is complete.
+  Stream<List<QueryDocumentSnapshot<Map<String, dynamic>>>>
+  watchAllProductDocs() {
+    late final StreamController<
+        List<QueryDocumentSnapshot<Map<String, dynamic>>>> controller;
+
+    StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? categorySub;
+    final Map<String, StreamSubscription<QuerySnapshot<Map<String, dynamic>>>>
+    productSubs = {};
+    final Map<String, List<QueryDocumentSnapshot<Map<String, dynamic>>>>
+    docsByCategory = {};
+    Set<String> categories = {};
+
+    void emit() {
+      if (controller.isClosed) return;
+
+      // Wait until every category has delivered its first result.
+      if (!categories.every(docsByCategory.containsKey)) return;
+
+      controller.add([
+        for (final String category in categories)
+          ...?docsByCategory[category],
+      ]);
+    }
+
+    controller = StreamController<
+        List<QueryDocumentSnapshot<Map<String, dynamic>>>>(
+      onListen: () {
+        categorySub = _db.collection('categories').snapshots().listen(
+              (snapshot) {
+            categories = snapshot.docs
+                .map((d) => d.id.trim())
+                .where((name) => name.isNotEmpty)
+                .toSet();
+
+            // Stop listening to deleted categories
+            for (final String removed in productSubs.keys
+                .where((c) => !categories.contains(c))
+                .toList()) {
+              productSubs.remove(removed)?.cancel();
+              docsByCategory.remove(removed);
+            }
+
+            // Start listening to new categories
+            for (final String category in categories) {
+              if (productSubs.containsKey(category)) continue;
+
+              productSubs[category] = _db.collection(category).snapshots().listen(
+                    (products) {
+                  docsByCategory[category] = products.docs;
+                  emit();
+                },
+                onError: controller.addError,
+              );
+            }
+
+            emit();
+          },
+          onError: controller.addError,
+        );
+      },
+      onCancel: () async {
+        await categorySub?.cancel();
+
+        for (final sub in productSubs.values) {
+          await sub.cancel();
+        }
+
+        productSubs.clear();
+        docsByCategory.clear();
+      },
+    );
+
+    return controller.stream;
   }
 
   // Add product.
@@ -127,8 +264,7 @@ class ProductService {
         return;
       }
 
-      final dynamic raw = data['stockQuantity'];
-      final int? current = raw is num ? raw.toInt() : null;
+      final int? current = StockPolicy.stockOf(data);
 
       int next;
 
@@ -164,10 +300,18 @@ class ProductService {
         return;
       }
 
+      final StockLevel level = StockPolicy.levelFor(
+        next,
+        StockPolicy.minOf(data),
+      );
+
       transaction.update(reference, {
         'stockQuantity': next,
         // Availability follows the stock: zero = unavailable.
         'isAvailable': next > 0,
+        // What the admin has just seen. The low-stock emails compare against
+        // this, so a change made here never triggers a repeat alert.
+        'stockAlertLevel': StockPolicy.levelName(level),
         'updatedAt': FieldValue.serverTimestamp(),
       });
 
@@ -178,6 +322,53 @@ class ProductService {
     if (failure != null) throw StockUpdateException(failure);
 
     return result;
+  }
+
+  /// Sets the minimum stock of a product (null = use the default).
+  Future<void> setMinStock({
+    required DocumentReference<Map<String, dynamic>> reference,
+    int? minStock,
+  }) async {
+    if (minStock != null && (minStock < 0 || minStock > maxStock)) {
+      throw const StockUpdateException(
+        'Enter a minimum between 0 and $maxStock.',
+      );
+    }
+
+    String? problem;
+
+    await _db.runTransaction((transaction) async {
+      problem = null;
+
+      final snapshot = await transaction.get(reference);
+      final Map<String, dynamic>? data = snapshot.data();
+
+      if (!snapshot.exists || data == null) {
+        problem = 'This product no longer exists.';
+        return;
+      }
+
+      final Map<String, dynamic> updates = {
+        'minStock': minStock ?? FieldValue.delete(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+
+      final int? stock = StockPolicy.stockOf(data);
+
+      if (stock != null) {
+        final StockLevel level = StockPolicy.levelFor(
+          stock,
+          minStock ?? StockPolicy.defaultMinStock,
+        );
+
+        updates['stockAlertLevel'] = StockPolicy.levelName(level);
+      }
+
+      transaction.update(reference, updates);
+    });
+
+    final String? failure = problem;
+    if (failure != null) throw StockUpdateException(failure);
   }
 
   // IMPORT PRODUCTS FROM CSV
